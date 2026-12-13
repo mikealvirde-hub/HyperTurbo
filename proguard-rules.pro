@@ -1,2 +1,0 @@
--keep class com.mikebear.hyperturbo.IShizukuTurboService { *; }
--keep class com.mikebear.hyperturbo.IShizukuTurboService$Stub { *; }
