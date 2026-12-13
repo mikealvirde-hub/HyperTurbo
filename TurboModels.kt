@@ -53,10 +53,10 @@ enum class PerformanceMode(
 }
 
 enum class SoundPreset(val title: String, val freqStart: Double, val freqEnd: Double, val durationMs: Int) {
-    TURBINE_IGNITION("Turbina D7400", 160.0, 980.0, 230),
-    CYBER_CLICK("Pulso Táctico", 640.0, 1280.0, 80),
-    RAM_PURGE("Purga Memoria", 820.0, 190.0, 195),
-    SHIELD_LOCK("Escudo Térmico", 420.0, 920.0, 135)
+    TURBINE_IGNITION("Turbina D7400", 190.0, 1080.0, 260),
+    CYBER_CLICK("Pulso Táctico", 680.0, 1360.0, 110),
+    RAM_PURGE("Purga Memoria", 880.0, 220.0, 220),
+    SHIELD_LOCK("Escudo Térmico", 460.0, 960.0, 160)
 }
 
 data class GameEntry(

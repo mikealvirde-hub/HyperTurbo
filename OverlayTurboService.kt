@@ -89,7 +89,7 @@ class OverlayTurboService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        controller = TurboController(this)
+        controller = TurboController.getInstance(this)
         controller.bindShizukuIfReady()
         startForegroundNotification()
         if (Settings.canDrawOverlays(this)) {
@@ -145,9 +145,10 @@ class OverlayTurboService : Service() {
             setViewTreeViewModelStoreOwner(lifecycleOwner)
             setViewTreeSavedStateRegistryOwner(lifecycleOwner)
             setContent {
-                var expanded by remember { mutableStateOf(false) }
+                var expanded by remember { mutableStateOf(true) }
                 val activeMode by controller.activeMode.collectAsState()
                 val telemetry by controller.telemetry.collectAsState()
+                val subtleNotice by controller.overlayToastMessage.collectAsState()
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AnimatedVisibility(
@@ -310,6 +311,27 @@ class OverlayTurboService : Service() {
                                     Text("Ocultar", color = Color(0xFF9AA5B8), fontSize = 11.sp)
                                 }
                             }
+
+                            AnimatedVisibility(visible = subtleNotice != null) {
+                                Column {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(Color(0xB3090E1A))
+                                            .border(1.dp, activeMode.accentColor.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = subtleNotice.orEmpty(),
+                                            color = Color(0xFFE2E8F4),
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -360,7 +382,6 @@ class OverlayTurboService : Service() {
             } catch (_: Exception) {
             }
         }
-        controller.unbind()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

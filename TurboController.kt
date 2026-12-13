@@ -1,5 +1,6 @@
 package com.mikebear.hyperturbo
 
+import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -21,14 +22,28 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import rikka.shizuku.Shizuku
 
-class TurboController(private val context: Context) {
+class TurboController private constructor(context: Context) {
 
+    companion object {
+        @Volatile
+        private var instance: TurboController? = null
+
+        fun getInstance(context: Context): TurboController {
+            return instance ?: synchronized(this) {
+                instance ?: TurboController(context.applicationContext).also { instance = it }
+            }
+        }
+    }
+
+    private val appContext = context.applicationContext
     private val scope = CoroutineScope(Dispatchers.IO)
-    private val soundEngine = SoundAndHapticsEngine(context)
-    private val prefs = context.getSharedPreferences("hyperturbo_games_prefs", Context.MODE_PRIVATE)
+    private val soundEngine = SoundAndHapticsEngine(appContext)
+    private val prefs = appContext.getSharedPreferences("hyperturbo_games_prefs", Context.MODE_PRIVATE)
 
     private var turboService: IShizukuTurboService? = null
     private var telemetryJob: Job? = null
+    private var toastClearJob: Job? = null
+    private var isBound = false
 
     private val _telemetry = MutableStateFlow(TelemetrySnapshot())
     val telemetry: StateFlow<TelemetrySnapshot> = _telemetry.asStateFlow()
@@ -51,17 +66,21 @@ class TurboController(private val context: Context) {
     private val _selectedSoundPreset = MutableStateFlow(SoundPreset.TURBINE_IGNITION)
     val selectedSoundPreset: StateFlow<SoundPreset> = _selectedSoundPreset.asStateFlow()
 
+    private val _overlayToastMessage = MutableStateFlow<String?>(null)
+    val overlayToastMessage: StateFlow<String?> = _overlayToastMessage.asStateFlow()
+
     private val userServiceArgs = Shizuku.UserServiceArgs(
-        ComponentName(context.packageName, ShizukuTurboUserService::class.java.name)
+        ComponentName(appContext.packageName, ShizukuTurboUserService::class.java.name)
     )
         .daemon(false)
         .processNameSuffix("hyperturbo_d7400_service")
         .debuggable(false)
-        .version(2)
+        .version(3)
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             turboService = IShizukuTurboService.Stub.asInterface(service)
+            isBound = true
             _telemetry.update {
                 it.copy(
                     shizukuConnected = true,
@@ -73,6 +92,7 @@ class TurboController(private val context: Context) {
 
         override fun onServiceDisconnected(name: ComponentName?) {
             turboService = null
+            isBound = false
             telemetryJob?.cancel()
             _telemetry.update {
                 it.copy(
@@ -83,8 +103,18 @@ class TurboController(private val context: Context) {
         }
     }
 
+    fun showSubtleOverlayNotice(message: String) {
+        _overlayToastMessage.value = message
+        toastClearJob?.cancel()
+        toastClearJob = scope.launch {
+            delay(2600L)
+            _overlayToastMessage.value = null
+        }
+    }
+
     fun bindShizukuIfReady() {
         try {
+            if (isBound && turboService != null) return
             if (Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
                 Shizuku.bindUserService(userServiceArgs, serviceConnection)
             } else {
@@ -103,7 +133,7 @@ class TurboController(private val context: Context) {
     }
 
     private fun isRealAndroidGame(appInfo: ApplicationInfo): Boolean {
-        if (appInfo.packageName == context.packageName) return false
+        if (appInfo.packageName == appContext.packageName) return false
         val isCategoryGame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             appInfo.category == ApplicationInfo.CATEGORY_GAME
         } else {
@@ -116,7 +146,7 @@ class TurboController(private val context: Context) {
 
     fun scanInstalledGames() {
         scope.launch {
-            val pm = context.packageManager
+            val pm = appContext.packageManager
             val installed = pm.getInstalledApplications(PackageManager.GET_META_DATA)
             val savedManualPkgs = prefs.getStringSet("manual_game_pkgs", emptySet()) ?: emptySet()
             val excludedPkgs = prefs.getStringSet("excluded_game_pkgs", emptySet()) ?: emptySet()
@@ -126,7 +156,7 @@ class TurboController(private val context: Context) {
 
             for (appInfo in installed) {
                 val pkg = appInfo.packageName
-                if (pkg == context.packageName) continue
+                if (pkg == appContext.packageName) continue
                 pm.getLaunchIntentForPackage(pkg) ?: continue
                 val label = pm.getApplicationLabel(appInfo).toString()
                 val officialGame = isRealAndroidGame(appInfo)
@@ -193,16 +223,16 @@ class TurboController(private val context: Context) {
     fun launchSelectedGame() {
         val target = _selectedGame.value ?: return
         applyPerformanceMode(target.mode, targetPackage = target.packageName)
-        val intent = context.packageManager.getLaunchIntentForPackage(target.packageName)
+        val intent = appContext.packageManager.getLaunchIntentForPackage(target.packageName)
         if (intent != null) {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(intent)
+            appContext.startActivity(intent)
         }
     }
 
     fun getAppIcon(packageName: String): Drawable? {
         return try {
-            context.packageManager.getApplicationIcon(packageName)
+            appContext.packageManager.getApplicationIcon(packageName)
         } catch (_: Exception) {
             null
         }
@@ -233,6 +263,7 @@ class TurboController(private val context: Context) {
     fun setSoundPreset(preset: SoundPreset) {
         _selectedSoundPreset.value = preset
         soundEngine.playPreset(preset, _soundEnabled.value)
+        showSubtleOverlayNotice("Audio: ${preset.title}")
     }
 
     fun toggleSoundEnabled(enabled: Boolean) {
@@ -245,6 +276,7 @@ class TurboController(private val context: Context) {
     fun applyPerformanceMode(mode: PerformanceMode, targetPackage: String? = _selectedGame.value?.packageName) {
         _activeMode.value = mode
         soundEngine.playPreset(_selectedSoundPreset.value, _soundEnabled.value)
+        showSubtleOverlayNotice("Modo ${mode.label} (${mode.badge})")
 
         _selectedGame.value?.let { current ->
             if (current.packageName == targetPackage) {
@@ -287,19 +319,41 @@ class TurboController(private val context: Context) {
         }
     }
 
+    private fun readAvailableRamMbSystem(): Long {
+        return try {
+            val am = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val mi = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(mi)
+            mi.availMem / (1024L * 1024L)
+        } catch (_: Exception) {
+            0L
+        }
+    }
+
     fun purgeRamAndBoost() {
         soundEngine.playPreset(SoundPreset.RAM_PURGE, _soundEnabled.value)
         scope.launch {
+            val beforeAvail = readAvailableRamMbSystem()
             val svc = turboService
             if (svc == null) {
+                showSubtleOverlayNotice("Conecta Shizuku para liberar RAM del sistema")
                 _telemetry.update {
                     it.copy(lastShellLog = "Conecta Shizuku para liberar procesos en segundo plano")
                 }
                 return@launch
             }
             svc.executeShell("am kill-all")
+            delay(350L)
+            val afterAvail = readAvailableRamMbSystem()
+            val freed = (afterAvail - beforeAvail).coerceAtLeast(0L)
+            val msg = if (freed > 0L) {
+                "✓ RAM optimizada • +${freed} MB liberados"
+            } else {
+                "✓ Memoria purgada • Procesos secundarios cerrados"
+            }
+            showSubtleOverlayNotice(msg)
             _telemetry.update {
-                it.copy(lastShellLog = "RAM purgada • Procesos secundarios detenidos")
+                it.copy(lastShellLog = msg)
             }
         }
     }
@@ -334,14 +388,6 @@ class TurboController(private val context: Context) {
                 }
                 delay(1500L)
             }
-        }
-    }
-
-    fun unbind() {
-        telemetryJob?.cancel()
-        try {
-            Shizuku.unbindUserService(userServiceArgs, serviceConnection, true)
-        } catch (_: Exception) {
         }
     }
 }

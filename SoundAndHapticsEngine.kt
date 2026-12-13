@@ -14,30 +14,36 @@ import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.sin
 
-class SoundAndHapticsEngine(private val context: Context) {
+class SoundAndHapticsEngine(context: Context) {
 
+    private val appContext = context.applicationContext
     private val scope = CoroutineScope(Dispatchers.Default)
 
     fun playPreset(preset: SoundPreset, enabled: Boolean = true) {
         if (!enabled) return
-        vibratePulse(if (preset == SoundPreset.TURBINE_IGNITION) 45L else 22L)
+        vibratePulse(if (preset == SoundPreset.TURBINE_IGNITION) 45L else 24L)
         scope.launch {
+            var track: AudioTrack? = null
             try {
-                val sampleRate = 22050
-                val numSamples = (sampleRate * (preset.durationMs / 1000.0)).toInt().coerceAtLeast(512)
+                val sampleRate = 44100
+                val numSamples = (sampleRate * (preset.durationMs / 1000.0)).toInt().coerceAtLeast(1024)
                 val samples = ShortArray(numSamples)
                 for (i in 0 until numSamples) {
                     val progress = i.toDouble() / numSamples
                     val freq = preset.freqStart + (preset.freqEnd - preset.freqStart) * progress
                     val envelope = sin(PI * progress)
-                    val wave = sin(2.0 * PI * freq * i / sampleRate)
-                    samples[i] = (wave * envelope * Short.MAX_VALUE * 0.35).toInt().toShort()
+                    val fundamental = sin(2.0 * PI * freq * i / sampleRate)
+                    val harmonic = 0.45 * sin(2.0 * PI * (freq * 1.5) * i / sampleRate)
+                    val mixed = ((fundamental + harmonic) / 1.45) * envelope
+                    samples[i] = (mixed * Short.MAX_VALUE * 0.85).toInt()
+                        .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                        .toShort()
                 }
 
-                val track = AudioTrack.Builder()
+                track = AudioTrack.Builder()
                     .setAudioAttributes(
                         AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
                             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                             .build()
                     )
@@ -53,11 +59,16 @@ class SoundAndHapticsEngine(private val context: Context) {
                     .build()
 
                 track.write(samples, 0, samples.size)
+                track.setVolume(1.0f)
                 track.play()
-                Thread.sleep((preset.durationMs + 40).toLong())
-                track.stop()
-                track.release()
+                Thread.sleep((preset.durationMs + 60).toLong())
             } catch (_: Exception) {
+            } finally {
+                try {
+                    track?.stop()
+                    track?.release()
+                } catch (_: Exception) {
+                }
             }
         }
     }
@@ -65,11 +76,11 @@ class SoundAndHapticsEngine(private val context: Context) {
     private fun vibratePulse(durationMs: Long) {
         try {
             val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val manager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
+                val manager = appContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
                 manager.defaultVibrator
             } else {
                 @Suppress("DEPRECATION")
-                context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+                appContext.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
             }
             if (vibrator.hasVibrator()) {
                 vibrator.vibrate(VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE))

@@ -35,7 +35,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        controller = TurboController(this)
+        controller = TurboController.getInstance(this)
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
 
         requestShizukuPermissionIfNeeded()
@@ -87,6 +87,5 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
-        controller.unbind()
     }
 }

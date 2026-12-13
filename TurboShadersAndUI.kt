@@ -2,6 +2,7 @@ package com.mikebear.hyperturbo
 
 import android.graphics.RuntimeShader
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -11,6 +12,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -310,6 +313,7 @@ fun HyperTurboDashboard(
     val telemetry by controller.telemetry.collectAsState()
     val soundEnabled by controller.soundEnabled.collectAsState()
     val soundPreset by controller.selectedSoundPreset.collectAsState()
+    val subtleNotice by controller.overlayToastMessage.collectAsState()
 
     var showAddGameDialog by remember { mutableStateOf(false) }
 
@@ -371,544 +375,622 @@ fun HyperTurboDashboard(
     }
 
     ShaderBackdropBox(mode = activeMode, modifier = modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            item {
-                val headerShape = CutCornerShape(topStart = 18.dp, bottomEnd = 18.dp, topEnd = 6.dp, bottomStart = 6.dp)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(headerShape)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(Color(0xE6111726), Color(0xCC0C111D))
+        Box(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item {
+                    val headerShape = CutCornerShape(topStart = 18.dp, bottomEnd = 18.dp, topEnd = 6.dp, bottomStart = 6.dp)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(headerShape)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(Color(0xE6111726), Color(0xCC0C111D))
+                                )
                             )
-                        )
-                        .border(1.2.dp, activeMode.accentColor.copy(alpha = 0.65f), headerShape)
-                        .padding(14.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
+                            .border(1.2.dp, activeMode.accentColor.copy(alpha = 0.65f), headerShape)
+                            .padding(14.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            HyperTurboBrandLogo(
-                                accent = activeMode.accentColor,
-                                secondary = activeMode.secondaryColor,
-                                modifier = Modifier.size(48.dp)
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = "HYPERTURBO",
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Black,
-                                        fontSize = 18.sp,
-                                        letterSpacing = 1.sp
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(activeMode.accentColor)
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                HyperTurboBrandLogo(
+                                    accent = activeMode.accentColor,
+                                    secondary = activeMode.secondaryColor,
+                                    modifier = Modifier.size(48.dp)
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
-                                            text = "D7400",
-                                            color = Color(0xFF07090E),
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 10.sp
+                                            text = "HYPERTURBO",
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Black,
+                                            fontSize = 18.sp,
+                                            letterSpacing = 1.sp
                                         )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(activeMode.accentColor)
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = "D7400",
+                                                color = Color(0xFF07090E),
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontSize = 10.sp
+                                            )
+                                        }
                                     }
+                                    Text(
+                                        text = "Alldocube 80 Mini Turbo • Mali-G615 MC2",
+                                        color = Color(0xFF94A1B8),
+                                        fontSize = 11.sp
+                                    )
                                 }
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
                                 Text(
-                                    text = "Alldocube 80 Mini Turbo • Mali-G615 MC2",
-                                    color = Color(0xFF94A1B8),
-                                    fontSize = 11.sp
+                                    text = "Creador: Mike 🐻",
+                                    color = activeMode.secondaryColor,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp
+                                )
+                                Text(
+                                    text = if (telemetry.shizukuConnected) "SHIZUKU ONLINE" else "MODO LOCAL",
+                                    color = if (telemetry.shizukuConnected) Color(0xFF00E676) else Color(0xFFFFAB00),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold
                                 )
                             }
                         }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                text = "Creador: Mike 🐻",
-                                color = activeMode.secondaryColor,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        val avgCpuMhz = telemetry.coreFreqsMhz.take(4).average().toInt()
+                        val ramPct = (telemetry.ramUsedMb.toFloat() / telemetry.ramTotalMb.coerceAtLeast(1L).toFloat())
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            TurboGaugeRing(
+                                title = "A78 CPU",
+                                valueText = "$avgCpuMhz",
+                                subText = "MHz",
+                                progress = avgCpuMhz / 2600f,
+                                accent = activeMode.accentColor,
+                                secondary = activeMode.secondaryColor,
+                                modifier = Modifier.size(86.dp)
                             )
-                            Text(
-                                text = if (telemetry.shizukuConnected) "SHIZUKU ONLINE" else "MODO LOCAL",
-                                color = if (telemetry.shizukuConnected) Color(0xFF00E676) else Color(0xFFFFAB00),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold
+                            TurboGaugeRing(
+                                title = "MALI GPU",
+                                valueText = "${activeMode.estimatedFps}",
+                                subText = "FPS TARGET",
+                                progress = activeMode.estimatedFps / 120f,
+                                accent = activeMode.secondaryColor,
+                                secondary = activeMode.accentColor,
+                                modifier = Modifier.size(86.dp)
+                            )
+                            TurboGaugeRing(
+                                title = "MEMORIA",
+                                valueText = "${(ramPct * 100).toInt()}%",
+                                subText = "${telemetry.tempCelsius}°C",
+                                progress = ramPct,
+                                accent = activeMode.accentColor,
+                                secondary = activeMode.secondaryColor,
+                                modifier = Modifier.size(86.dp)
                             )
                         }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    val avgCpuMhz = telemetry.coreFreqsMhz.take(4).average().toInt()
-                    val ramPct = (telemetry.ramUsedMb.toFloat() / telemetry.ramTotalMb.coerceAtLeast(1L).toFloat())
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        TurboGaugeRing(
-                            title = "A78 CPU",
-                            valueText = "$avgCpuMhz",
-                            subText = "MHz",
-                            progress = avgCpuMhz / 2600f,
-                            accent = activeMode.accentColor,
-                            secondary = activeMode.secondaryColor,
-                            modifier = Modifier.size(86.dp)
-                        )
-                        TurboGaugeRing(
-                            title = "MALI GPU",
-                            valueText = "${activeMode.estimatedFps}",
-                            subText = "FPS TARGET",
-                            progress = activeMode.estimatedFps / 120f,
-                            accent = activeMode.secondaryColor,
-                            secondary = activeMode.accentColor,
-                            modifier = Modifier.size(86.dp)
-                        )
-                        TurboGaugeRing(
-                            title = "MEMORIA",
-                            valueText = "${(ramPct * 100).toInt()}%",
-                            subText = "${telemetry.tempCelsius}°C",
-                            progress = ramPct,
-                            accent = activeMode.accentColor,
-                            secondary = activeMode.secondaryColor,
-                            modifier = Modifier.size(86.dp)
-                        )
                     }
                 }
-            }
 
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xD90E1320))
-                        .border(1.dp, Color(0xFF212B42), RoundedCornerShape(20.dp))
-                        .padding(14.dp)
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Color(0xD90E1320))
+                            .border(1.dp, Color(0xFF212B42), RoundedCornerShape(20.dp))
+                            .padding(14.dp)
                     ) {
-                        Column {
-                            Text(
-                                text = "BIBLIOTECA DE JUEGOS",
-                                color = Color.White,
-                                fontWeight = FontWeight.Black,
-                                fontSize = 14.sp,
-                                letterSpacing = 0.8.sp
-                            )
-                            Text(
-                                text = "Filtro oficial Android CATEGORY_GAME (${games.size} detectados)",
-                                color = Color(0xFF8C99B0),
-                                fontSize = 11.sp
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column {
+                                Text(
+                                    text = "BIBLIOTECA DE JUEGOS",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 14.sp,
+                                    letterSpacing = 0.8.sp
+                                )
+                                Text(
+                                    text = "Filtro oficial Android CATEGORY_GAME (${games.size} detectados)",
+                                    color = Color(0xFF8C99B0),
+                                    fontSize = 11.sp
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(
+                                    onClick = { showAddGameDialog = true },
+                                    border = BorderStroke(1.dp, activeMode.accentColor.copy(alpha = 0.6f)),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Add, contentDescription = null, tint = activeMode.accentColor, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Agregar", color = Color.White, fontSize = 11.sp)
+                                }
+                                Button(
+                                    onClick = { controller.scanInstalledGames() },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = activeMode.accentColor,
+                                        contentColor = Color(0xFF07090E)
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Radar, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Escanear", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        if (games.isEmpty()) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color(0xFF141B2B))
+                                    .padding(18.dp)
+                            ) {
+                                Text(
+                                    text = "No se detectaron juegos con CATEGORY_GAME. Usa Escanear o + Agregar.",
+                                    color = Color(0xFF94A1B8),
+                                    fontSize = 12.sp
+                                )
+                            }
+                        } else {
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                items(games, key = { it.packageName }) { game ->
+                                    val isSelected = selectedGame?.packageName == game.packageName
+                                    val iconDrawable = remember(game.packageName) {
+                                        controller.getAppIcon(game.packageName)
+                                    }
+                                    val cardShape = CutCornerShape(topStart = 14.dp, bottomEnd = 14.dp, topEnd = 6.dp, bottomStart = 6.dp)
+                                    Box(
+                                        modifier = Modifier
+                                            .width(136.dp)
+                                            .clip(cardShape)
+                                            .background(
+                                                if (isSelected) {
+                                                    Brush.verticalGradient(
+                                                        listOf(
+                                                            activeMode.accentColor.copy(alpha = 0.28f),
+                                                            Color(0xFF141B2B)
+                                                        )
+                                                    )
+                                                } else {
+                                                    Brush.verticalGradient(
+                                                        listOf(Color(0xFF171F30), Color(0xFF101624))
+                                                    )
+                                                }
+                                            )
+                                            .border(
+                                                width = if (isSelected) 1.6.dp else 1.dp,
+                                                color = if (isSelected) activeMode.accentColor else Color(0xFF253048),
+                                                shape = cardShape
+                                            )
+                                            .clickable { controller.selectGame(game) }
+                                            .padding(10.dp)
+                                    ) {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(4.dp))
+                                                        .background(game.mode.accentColor.copy(alpha = 0.22f))
+                                                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                                                ) {
+                                                    Text(
+                                                        text = game.mode.shortLabel,
+                                                        color = game.mode.accentColor,
+                                                        fontSize = 9.sp,
+                                                        fontWeight = FontWeight.ExtraBold
+                                                    )
+                                                }
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Close,
+                                                    contentDescription = "Quitar",
+                                                    tint = Color(0xFF6E7B94),
+                                                    modifier = Modifier
+                                                        .size(14.dp)
+                                                        .clickable { controller.removeGameFromLibrary(game.packageName) }
+                                                )
+                                            }
+
+                                            Spacer(modifier = Modifier.height(6.dp))
+
+                                            if (iconDrawable != null) {
+                                                Image(
+                                                    bitmap = iconDrawable.toBitmap(112, 112).asImageBitmap(),
+                                                    contentDescription = game.appName,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier
+                                                        .size(58.dp)
+                                                        .clip(RoundedCornerShape(14.dp))
+                                                        .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(14.dp))
+                                                )
+                                            } else {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier
+                                                        .size(58.dp)
+                                                        .clip(RoundedCornerShape(14.dp))
+                                                        .background(Color(0xFF222C42))
+                                                ) {
+                                                    Icon(Icons.Rounded.Speed, contentDescription = null, tint = Color.White)
+                                                }
+                                            }
+
+                                            Spacer(modifier = Modifier.height(8.dp))
+
+                                            Text(
+                                                text = game.appName,
+                                                color = Color.White,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+
+                                            Spacer(modifier = Modifier.height(6.dp))
+
+                                            Button(
+                                                onClick = {
+                                                    controller.selectGame(game)
+                                                    controller.launchSelectedGame()
+                                                },
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = if (isSelected) activeMode.accentColor else Color(0xFF242F47),
+                                                    contentColor = if (isSelected) Color(0xFF07090E) else Color.White
+                                                ),
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(28.dp)
+                                            ) {
+                                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                Spacer(modifier = Modifier.width(3.dp))
+                                                Text("JUGAR", fontSize = 10.sp, fontWeight = FontWeight.Black)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Color(0xD90E1320))
+                            .border(1.dp, Color(0xFF212B42), RoundedCornerShape(20.dp))
+                            .padding(14.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Tune, contentDescription = null, tint = activeMode.accentColor)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = "PERFILES DE RENDIMIENTO",
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Black,
+                                        fontSize = 14.sp
+                                    )
+                                    Text(
+                                        text = selectedGame?.appName ?: "Perfil Global Dimensity 7400",
+                                        color = activeMode.accentColor,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                            Icon(
+                                imageVector = Icons.Rounded.RocketLaunch,
+                                contentDescription = null,
+                                tint = activeMode.secondaryColor,
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .rotate(turbineDeg)
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedButton(
-                                onClick = { showAddGameDialog = true },
-                                border = BorderStroke(1.dp, activeMode.accentColor.copy(alpha = 0.6f)),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            PerformanceMode.entries.forEach { mode ->
+                                val selected = activeMode == mode
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(
+                                            if (selected) mode.accentColor.copy(alpha = 0.22f)
+                                            else Color(0xFF151C2C)
+                                        )
+                                        .border(
+                                            width = if (selected) 1.5.dp else 1.dp,
+                                            color = if (selected) mode.accentColor else Color(0xFF26314A),
+                                            shape = RoundedCornerShape(14.dp)
+                                        )
+                                        .clickable { controller.applyPerformanceMode(mode) }
+                                        .padding(10.dp)
+                                ) {
+                                    Text(
+                                        text = mode.label,
+                                        color = if (selected) mode.accentColor else Color.White,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 12.sp
+                                    )
+                                    Text(
+                                        text = mode.badge,
+                                        color = Color(0xFF94A1B8),
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        val touchSens = selectedGame?.touchSensitivity ?: 0.88f
+                        val touchResp = selectedGame?.touchResponse ?: 0.92f
+                        val vulkanOn = selectedGame?.vulkanBoost ?: true
+                        val dndOn = selectedGame?.dndEnabled ?: true
+
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Rounded.TouchApp, contentDescription = null, tint = activeMode.accentColor, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Respuesta Táctil (${(touchResp * 240).toInt()} Hz)",
+                                color = Color(0xFFD0D9E8),
+                                fontSize = 12.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text("${(touchResp * 100).toInt()}%", color = activeMode.accentColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Slider(
+                            value = touchResp,
+                            onValueChange = { controller.updateGameTuning(touchResponse = it) },
+                            colors = SliderDefaults.colors(
+                                thumbColor = activeMode.accentColor,
+                                activeTrackColor = activeMode.accentColor,
+                                inactiveTrackColor = Color(0xFF1F283D)
+                            )
+                        )
+
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Rounded.Speed, contentDescription = null, tint = activeMode.secondaryColor, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Sensibilidad de Deslizamiento",
+                                color = Color(0xFFD0D9E8),
+                                fontSize = 12.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text("${(touchSens * 100).toInt()}%", color = activeMode.secondaryColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Slider(
+                            value = touchSens,
+                            onValueChange = { controller.updateGameTuning(touchSensitivity = it) },
+                            colors = SliderDefaults.colors(
+                                thumbColor = activeMode.secondaryColor,
+                                activeTrackColor = activeMode.secondaryColor,
+                                inactiveTrackColor = Color(0xFF1F283D)
+                            )
+                        )
+
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.NotificationsOff, contentDescription = null, tint = Color(0xFF94A1B8), modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("No Molestar + Vulkan Mali-G615", color = Color.White, fontSize = 12.sp)
+                            }
+                            Switch(
+                                checked = vulkanOn && dndOn,
+                                onCheckedChange = {
+                                    controller.updateGameTuning(vulkanBoost = it, dndEnabled = it)
+                                },
+                                colors = SwitchDefaults.colors(checkedTrackColor = activeMode.accentColor)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(
+                                onClick = { controller.purgeRamAndBoost() },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFF1B2438),
+                                    contentColor = Color.White
+                                ),
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Rounded.Add, contentDescription = null, tint = activeMode.accentColor, modifier = Modifier.size(15.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Agregar", color = Color.White, fontSize = 11.sp)
+                                Icon(Icons.Rounded.Memory, contentDescription = null, modifier = Modifier.size(17.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Purgar RAM", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                             Button(
-                                onClick = { controller.scanInstalledGames() },
+                                onClick = onOpenFloatingOverlay,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = activeMode.accentColor,
                                     contentColor = Color(0xFF07090E)
                                 ),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Rounded.Radar, contentDescription = null, modifier = Modifier.size(15.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Escanear", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    if (games.isEmpty()) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color(0xFF141B2B))
-                                .padding(18.dp)
-                        ) {
-                            Text(
-                                text = "No se detectaron juegos con CATEGORY_GAME. Usa Escanear o + Agregar.",
-                                color = Color(0xFF94A1B8),
-                                fontSize = 12.sp
-                            )
-                        }
-                    } else {
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            items(games, key = { it.packageName }) { game ->
-                                val isSelected = selectedGame?.packageName == game.packageName
-                                val iconDrawable = remember(game.packageName) {
-                                    controller.getAppIcon(game.packageName)
-                                }
-                                val cardShape = CutCornerShape(topStart = 14.dp, bottomEnd = 14.dp, topEnd = 6.dp, bottomStart = 6.dp)
-                                Box(
-                                    modifier = Modifier
-                                        .width(136.dp)
-                                        .clip(cardShape)
-                                        .background(
-                                            if (isSelected) {
-                                                Brush.verticalGradient(
-                                                    listOf(
-                                                        activeMode.accentColor.copy(alpha = 0.28f),
-                                                        Color(0xFF141B2B)
-                                                    )
-                                                )
-                                            } else {
-                                                Brush.verticalGradient(
-                                                    listOf(Color(0xFF171F30), Color(0xFF101624))
-                                                )
-                                            }
-                                        )
-                                        .border(
-                                            width = if (isSelected) 1.6.dp else 1.dp,
-                                            color = if (isSelected) activeMode.accentColor else Color(0xFF253048),
-                                            shape = cardShape
-                                        )
-                                        .clickable { controller.selectGame(game) }
-                                        .padding(10.dp)
-                                ) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                                        Row(
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(4.dp))
-                                                    .background(game.mode.accentColor.copy(alpha = 0.22f))
-                                                    .padding(horizontal = 5.dp, vertical = 1.dp)
-                                            ) {
-                                                Text(
-                                                    text = game.mode.shortLabel,
-                                                    color = game.mode.accentColor,
-                                                    fontSize = 9.sp,
-                                                    fontWeight = FontWeight.ExtraBold
-                                                )
-                                            }
-                                            Icon(
-                                                imageVector = Icons.Rounded.Close,
-                                                contentDescription = "Quitar",
-                                                tint = Color(0xFF6E7B94),
-                                                modifier = Modifier
-                                                    .size(14.dp)
-                                                    .clickable { controller.removeGameFromLibrary(game.packageName) }
-                                            )
-                                        }
-
-                                        Spacer(modifier = Modifier.height(6.dp))
-
-                                        if (iconDrawable != null) {
-                                            Image(
-                                                bitmap = iconDrawable.toBitmap(112, 112).asImageBitmap(),
-                                                contentDescription = game.appName,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier
-                                                    .size(58.dp)
-                                                    .clip(RoundedCornerShape(14.dp))
-                                                    .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(14.dp))
-                                            )
-                                        } else {
-                                            Box(
-                                                contentAlignment = Alignment.Center,
-                                                modifier = Modifier
-                                                    .size(58.dp)
-                                                    .clip(RoundedCornerShape(14.dp))
-                                                    .background(Color(0xFF222C42))
-                                            ) {
-                                                Icon(Icons.Rounded.Speed, contentDescription = null, tint = Color.White)
-                                            }
-                                        }
-
-                                        Spacer(modifier = Modifier.height(8.dp))
-
-                                        Text(
-                                            text = game.appName,
-                                            color = Color.White,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-
-                                        Spacer(modifier = Modifier.height(6.dp))
-
-                                        Button(
-                                            onClick = {
-                                                controller.selectGame(game)
-                                                controller.launchSelectedGame()
-                                            },
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = if (isSelected) activeMode.accentColor else Color(0xFF242F47),
-                                                contentColor = if (isSelected) Color(0xFF07090E) else Color.White
-                                            ),
-                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(28.dp)
-                                        ) {
-                                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(14.dp))
-                                            Spacer(modifier = Modifier.width(3.dp))
-                                            Text("JUGAR", fontSize = 10.sp, fontWeight = FontWeight.Black)
-                                        }
-                                    }
-                                }
+                                Text("Abrir Barra Lateral", fontSize = 12.sp, fontWeight = FontWeight.Black)
                             }
                         }
                     }
                 }
-            }
 
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xD90E1320))
-                        .border(1.dp, Color(0xFF212B42), RoundedCornerShape(20.dp))
-                        .padding(14.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Tune, contentDescription = null, tint = activeMode.accentColor)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Column {
-                                Text(
-                                    text = "PERFILES DE RENDIMIENTO",
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Black,
-                                    fontSize = 14.sp
-                                )
-                                Text(
-                                    text = selectedGame?.appName ?: "Perfil Global Dimensity 7400",
-                                    color = activeMode.accentColor,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-                        Icon(
-                            imageVector = Icons.Rounded.RocketLaunch,
-                            contentDescription = null,
-                            tint = activeMode.secondaryColor,
-                            modifier = Modifier
-                                .size(22.dp)
-                                .rotate(turbineDeg)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        PerformanceMode.entries.forEach { mode ->
-                            val selected = activeMode == mode
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(
-                                        if (selected) mode.accentColor.copy(alpha = 0.22f)
-                                        else Color(0xFF151C2C)
-                                    )
-                                    .border(
-                                        width = if (selected) 1.5.dp else 1.dp,
-                                        color = if (selected) mode.accentColor else Color(0xFF26314A),
-                                        shape = RoundedCornerShape(14.dp)
-                                    )
-                                    .clickable { controller.applyPerformanceMode(mode) }
-                                    .padding(10.dp)
-                            ) {
-                                Text(
-                                    text = mode.label,
-                                    color = if (selected) mode.accentColor else Color.White,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 12.sp
-                                )
-                                Text(
-                                    text = mode.badge,
-                                    color = Color(0xFF94A1B8),
-                                    fontSize = 10.sp
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    val touchSens = selectedGame?.touchSensitivity ?: 0.88f
-                    val touchResp = selectedGame?.touchResponse ?: 0.92f
-                    val vulkanOn = selectedGame?.vulkanBoost ?: true
-                    val dndOn = selectedGame?.dndEnabled ?: true
-
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Rounded.TouchApp, contentDescription = null, tint = activeMode.accentColor, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Respuesta Táctil (${(touchResp * 240).toInt()} Hz)",
-                            color = Color(0xFFD0D9E8),
-                            fontSize = 12.sp,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text("${(touchResp * 100).toInt()}%", color = activeMode.accentColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Slider(
-                        value = touchResp,
-                        onValueChange = { controller.updateGameTuning(touchResponse = it) },
-                        colors = SliderDefaults.colors(
-                            thumbColor = activeMode.accentColor,
-                            activeTrackColor = activeMode.accentColor,
-                            inactiveTrackColor = Color(0xFF1F283D)
-                        )
-                    )
-
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Rounded.Speed, contentDescription = null, tint = activeMode.secondaryColor, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Sensibilidad de Deslizamiento",
-                            color = Color(0xFFD0D9E8),
-                            fontSize = 12.sp,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text("${(touchSens * 100).toInt()}%", color = activeMode.secondaryColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Slider(
-                        value = touchSens,
-                        onValueChange = { controller.updateGameTuning(touchSensitivity = it) },
-                        colors = SliderDefaults.colors(
-                            thumbColor = activeMode.secondaryColor,
-                            activeTrackColor = activeMode.secondaryColor,
-                            inactiveTrackColor = Color(0xFF1F283D)
-                        )
-                    )
-
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.NotificationsOff, contentDescription = null, tint = Color(0xFF94A1B8), modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("No Molestar + Vulkan Mali-G615", color = Color.White, fontSize = 12.sp)
-                        }
-                        Switch(
-                            checked = vulkanOn && dndOn,
-                            onCheckedChange = {
-                                controller.updateGameTuning(vulkanBoost = it, dndEnabled = it)
-                            },
-                            colors = SwitchDefaults.colors(checkedTrackColor = activeMode.accentColor)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        Button(
-                            onClick = { controller.purgeRamAndBoost() },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF1B2438),
-                                contentColor = Color.White
-                            ),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Rounded.Memory, contentDescription = null, modifier = Modifier.size(17.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Purgar RAM", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Button(
-                            onClick = onOpenFloatingOverlay,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = activeMode.accentColor,
-                                contentColor = Color(0xFF07090E)
-                            ),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Abrir Barra Lateral", fontSize = 12.sp, fontWeight = FontWeight.Black)
-                        }
-                    }
-                }
-            }
-
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xD90E1320))
-                        .border(1.dp, Color(0xFF212B42), RoundedCornerShape(20.dp))
-                        .padding(14.dp)
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = activeMode.accentColor)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("SONIDOS DE TURBINA", color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp)
-                        }
-                        Switch(
-                            checked = soundEnabled,
-                            onCheckedChange = { controller.toggleSoundEnabled(it) },
-                            colors = SwitchDefaults.colors(checkedTrackColor = activeMode.accentColor)
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                item {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Color(0xD90E1320))
+                            .border(1.dp, Color(0xFF212B42), RoundedCornerShape(20.dp))
+                            .padding(14.dp)
                     ) {
-                        SoundPreset.entries.forEach { preset ->
-                            OutlinedButton(
-                                onClick = { controller.setSoundPreset(preset) },
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (soundPreset == preset) activeMode.accentColor else Color(0xFF2A3652)
-                                )
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = activeMode.accentColor)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("SONIDOS DE TURBINA", color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp)
+                            }
+                            Switch(
+                                checked = soundEnabled,
+                                onCheckedChange = { controller.toggleSoundEnabled(it) },
+                                colors = SwitchDefaults.colors(checkedTrackColor = activeMode.accentColor)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                        ) {
+                            SoundPreset.entries.forEach { preset ->
+                                OutlinedButton(
+                                    onClick = { controller.setSoundPreset(preset) },
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (soundPreset == preset) activeMode.accentColor else Color(0xFF2A3652)
+                                    )
+                                ) {
+                                    Text(
+                                        text = preset.title,
+                                        color = if (soundPreset == preset) activeMode.accentColor else Color.White,
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Color(0xD90E1320))
+                            .border(1.dp, Color(0xFF212B42), RoundedCornerShape(20.dp))
+                            .padding(14.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("NÚCLEOS DIMENSITY 7400", color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Thermostat, contentDescription = null, tint = activeMode.accentColor, modifier = Modifier.size(15.dp))
+                                Text("${telemetry.tempCelsius}°C", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(telemetry.lastShellLog, color = Color(0xFF8C99B0), fontSize = 11.sp)
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        telemetry.coreFreqsMhz.forEachIndexed { idx, mhz ->
+                            val isBig = idx < 4
+                            val maxMhz = if (isBig) 2600f else 2000f
+                            val ratio = (mhz / maxMhz).coerceIn(0f, 1f)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 3.dp)
                             ) {
                                 Text(
-                                    text = preset.title,
-                                    color = if (soundPreset == preset) activeMode.accentColor else Color.White,
-                                    fontSize = 11.sp
+                                    text = if (isBig) "A78 #$idx" else "A55 #$idx",
+                                    color = Color(0xFFBAC5D9),
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    modifier = Modifier.width(56.dp)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(7.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF1A2236))
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(ratio)
+                                            .fillMaxHeight()
+                                            .background(
+                                                Brush.horizontalGradient(
+                                                    listOf(
+                                                        if (isBig) activeMode.accentColor else activeMode.secondaryColor,
+                                                        activeMode.secondaryColor
+                                                    )
+                                                )
+                                            )
+                                    )
+                                }
+                                Text(
+                                    text = "$mhz MHz",
+                                    color = activeMode.accentColor,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.width(68.dp),
+                                    textAlign = TextAlign.End
                                 )
                             }
                         }
@@ -916,79 +998,27 @@ fun HyperTurboDashboard(
                 }
             }
 
-            item {
-                Column(
+            AnimatedVisibility(
+                visible = subtleNotice != null,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 18.dp, start = 20.dp, end = 20.dp)
+            ) {
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xD90E1320))
-                        .border(1.dp, Color(0xFF212B42), RoundedCornerShape(20.dp))
-                        .padding(14.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xCC0D1322))
+                        .border(1.dp, activeMode.accentColor.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("NÚCLEOS DIMENSITY 7400", color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Thermostat, contentDescription = null, tint = activeMode.accentColor, modifier = Modifier.size(15.dp))
-                            Text("${telemetry.tempCelsius}°C", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(telemetry.lastShellLog, color = Color(0xFF8C99B0), fontSize = 11.sp)
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    telemetry.coreFreqsMhz.forEachIndexed { idx, mhz ->
-                        val isBig = idx < 4
-                        val maxMhz = if (isBig) 2600f else 2000f
-                        val ratio = (mhz / maxMhz).coerceIn(0f, 1f)
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 3.dp)
-                        ) {
-                            Text(
-                                text = if (isBig) "A78 #$idx" else "A55 #$idx",
-                                color = Color(0xFFBAC5D9),
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
-                                modifier = Modifier.width(56.dp)
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(7.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF1A2236))
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(ratio)
-                                        .fillMaxHeight()
-                                        .background(
-                                            Brush.horizontalGradient(
-                                                listOf(
-                                                    if (isBig) activeMode.accentColor else activeMode.secondaryColor,
-                                                    activeMode.secondaryColor
-                                                )
-                                            )
-                                        )
-                                )
-                            }
-                            Text(
-                                text = "$mhz MHz",
-                                color = activeMode.accentColor,
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.width(68.dp),
-                                textAlign = TextAlign.End
-                            )
-                        }
-                    }
+                    Text(
+                        text = subtleNotice.orEmpty(),
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
         }
