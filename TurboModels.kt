@@ -1,0 +1,85 @@
+package com.mikebear.hyperturbo
+
+import androidx.compose.ui.graphics.Color
+
+enum class PerformanceMode(
+    val label: String,
+    val shortLabel: String,
+    val badge: String,
+    val subtitle: String,
+    val accentColor: Color,
+    val secondaryColor: Color,
+    val targetRefreshHz: Float,
+    val touchBoostHz: Int,
+    val shaderSpeed: Float,
+    val estimatedFps: Int
+) {
+    ECO(
+        label = "Ahorro Eco",
+        shortLabel = "ECO",
+        badge = "60Hz • ECO",
+        subtitle = "Baja temperatura y autonomía extendida",
+        accentColor = Color(0xFF00E5FF),
+        secondaryColor = Color(0xFF1DE9B6),
+        targetRefreshHz = 60.0f,
+        touchBoostHz = 120,
+        shaderSpeed = 0.75f,
+        estimatedFps = 60
+    ),
+    BALANCED(
+        label = "Balanceado",
+        shortLabel = "BAL",
+        badge = "90Hz • STD",
+        subtitle = "Equilibrio térmico en Dimensity 7400",
+        accentColor = Color(0xFF2979FF),
+        secondaryColor = Color(0xFF00E5FF),
+        targetRefreshHz = 90.0f,
+        touchBoostHz = 180,
+        shaderSpeed = 1.4f,
+        estimatedFps = 90
+    ),
+    TURBO_PRO(
+        label = "Turbo Pro",
+        shortLabel = "TURBO",
+        badge = "120Hz • MAX",
+        subtitle = "Cortex-A78 2.6GHz + Mali-G615 al máximo",
+        accentColor = Color(0xFFFF3D00),
+        secondaryColor = Color(0xFFFFAB00),
+        targetRefreshHz = 120.0f,
+        touchBoostHz = 240,
+        shaderSpeed = 2.6f,
+        estimatedFps = 120
+    )
+}
+
+enum class SoundPreset(val title: String, val freqStart: Double, val freqEnd: Double, val durationMs: Int) {
+    TURBINE_IGNITION("Turbina D7400", 160.0, 980.0, 230),
+    CYBER_CLICK("Pulso Táctico", 640.0, 1280.0, 80),
+    RAM_PURGE("Purga Memoria", 820.0, 190.0, 195),
+    SHIELD_LOCK("Escudo Térmico", 420.0, 920.0, 135)
+}
+
+data class GameEntry(
+    val packageName: String,
+    val appName: String,
+    val mode: PerformanceMode = PerformanceMode.TURBO_PRO,
+    val vulkanBoost: Boolean = true,
+    val dndEnabled: Boolean = true,
+    val touchSensitivity: Float = 0.88f,
+    val touchResponse: Float = 0.92f
+)
+
+data class AppCandidate(
+    val packageName: String,
+    val appName: String,
+    val isCategoryGame: Boolean
+)
+
+data class TelemetrySnapshot(
+    val coreFreqsMhz: List<Int> = listOf(2450, 2410, 2380, 2340, 1850, 1820, 1790, 1760),
+    val ramUsedMb: Long = 3680L,
+    val ramTotalMb: Long = 8192L,
+    val tempCelsius: Float = 38.2f,
+    val shizukuConnected: Boolean = false,
+    val lastShellLog: String = "Game Space listo • Dimensity 7400 + Mali-G615 MC2"
+)
