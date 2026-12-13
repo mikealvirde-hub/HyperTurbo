@@ -35,7 +35,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Icon
@@ -53,7 +52,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -70,18 +68,9 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 
 class OverlayTurboService : Service() {
 
-    companion object {
-        const val EXTRA_GAME_PACKAGE = "extra_game_package"
-        const val EXTRA_GAME_NAME = "extra_game_name"
-        const val EXTRA_GAME_MODE = "extra_game_mode"
-    }
-
     private var windowManager: WindowManager? = null
     private var overlayView: ComposeView? = null
     private lateinit var controller: TurboController
-
-    private var activeGameName by mutableStateOf("Sesión Game Turbo")
-    private var activeGamePackage by mutableStateOf<String?>(null)
 
     private val lifecycleOwner = object : LifecycleOwner, ViewModelStoreOwner, SavedStateRegistryOwner {
         private val registry = LifecycleRegistry(this)
@@ -108,28 +97,6 @@ class OverlayTurboService : Service() {
         } else {
             stopSelf()
         }
-    }
-
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        intent?.let {
-            val gameName = it.getStringExtra(EXTRA_GAME_NAME)
-            val gamePkg = it.getStringExtra(EXTRA_GAME_PACKAGE)
-            val modeName = it.getStringExtra(EXTRA_GAME_MODE)
-
-            if (!gameName.isNullOrBlank()) {
-                activeGameName = gameName
-            }
-            if (!gamePkg.isNullOrBlank()) {
-                activeGamePackage = gamePkg
-            }
-            if (!modeName.isNullOrBlank()) {
-                val parsedMode = runCatching { PerformanceMode.valueOf(modeName) }.getOrNull()
-                if (parsedMode != null) {
-                    controller.applyPerformanceMode(parsedMode, targetPackage = gamePkg)
-                }
-            }
-        }
-        return START_STICKY
     }
 
     private fun startForegroundNotification() {
@@ -191,7 +158,7 @@ class OverlayTurboService : Service() {
                         val panelShape = CutCornerShape(topEnd = 20.dp, bottomEnd = 20.dp)
                         Column(
                             modifier = Modifier
-                                .width(285.dp)
+                                .width(275.dp)
                                 .clip(panelShape)
                                 .background(
                                     Brush.verticalGradient(
@@ -206,7 +173,7 @@ class OverlayTurboService : Service() {
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
                                     HyperTurboBrandLogo(
                                         accent = activeMode.accentColor,
                                         secondary = activeMode.secondaryColor,
@@ -215,17 +182,15 @@ class OverlayTurboService : Service() {
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Column {
                                         Text(
-                                            text = activeGameName,
+                                            text = "HYPERTURBO D7400",
                                             color = Color.White,
                                             fontWeight = FontWeight.Black,
-                                            fontSize = 12.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            fontSize = 12.sp
                                         )
                                         Text(
-                                            text = "HyperTurbo D7400 • Creador: Mike 🐻",
+                                            text = "Creador: Mike 🐻",
                                             color = activeMode.secondaryColor,
-                                            fontSize = 9.sp,
+                                            fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -298,9 +263,7 @@ class OverlayTurboService : Service() {
                                             .background(
                                                 if (isSel) mode.accentColor else Color(0xFF1A2338)
                                             )
-                                            .clickable {
-                                                controller.applyPerformanceMode(mode, targetPackage = activeGamePackage)
-                                            }
+                                            .clickable { controller.applyPerformanceMode(mode) }
                                             .padding(vertical = 8.dp)
                                     ) {
                                         Text(
@@ -316,7 +279,7 @@ class OverlayTurboService : Service() {
                             Spacer(modifier = Modifier.height(10.dp))
 
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -329,29 +292,9 @@ class OverlayTurboService : Service() {
                                         .clickable { controller.purgeRamAndBoost() }
                                         .padding(vertical = 8.dp)
                                 ) {
-                                    Icon(Icons.Rounded.Memory, contentDescription = null, tint = activeMode.accentColor, modifier = Modifier.size(14.dp))
+                                    Icon(Icons.Rounded.Memory, contentDescription = null, tint = activeMode.accentColor, modifier = Modifier.size(15.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("RAM", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0xFF1E2840))
-                                        .clickable {
-                                            expanded = false
-                                            val homeIntent = Intent(this@OverlayTurboService, MainActivity::class.java).apply {
-                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                            }
-                                            startActivity(homeIntent)
-                                        }
-                                        .padding(vertical = 8.dp)
-                                ) {
-                                    Icon(Icons.Rounded.Home, contentDescription = null, tint = activeMode.secondaryColor, modifier = Modifier.size(14.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Hub", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text("Limpiar RAM", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -360,10 +303,10 @@ class OverlayTurboService : Service() {
                                         .clip(RoundedCornerShape(10.dp))
                                         .background(Color(0xFF1E2840))
                                         .clickable { expanded = false }
-                                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                                        .padding(horizontal = 12.dp, vertical = 8.dp)
                                 ) {
-                                    Icon(Icons.Rounded.Speed, contentDescription = null, tint = Color(0xFF9AA5B8), modifier = Modifier.size(14.dp))
-                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Icon(Icons.Rounded.Speed, contentDescription = null, tint = Color(0xFF9AA5B8), modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
                                     Text("Ocultar", color = Color(0xFF9AA5B8), fontSize = 11.sp)
                                 }
                             }

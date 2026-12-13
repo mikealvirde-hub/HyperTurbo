@@ -7,11 +7,8 @@ import android.content.ServiceConnection
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
-import android.net.Uri
 import android.os.Build
 import android.os.IBinder
-import android.provider.Settings
-import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -60,7 +57,7 @@ class TurboController(private val context: Context) {
         .daemon(false)
         .processNameSuffix("hyperturbo_d7400_service")
         .debuggable(false)
-        .version(3)
+        .version(2)
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -162,7 +159,7 @@ class TurboController(private val context: Context) {
             }
 
             _telemetry.update {
-                it.copy(lastShellLog = "Biblioteca lista: ${sortedGames.size} juegos listos para lanzar")
+                it.copy(lastShellLog = "Biblioteca verificada: ${sortedGames.size} videojuegos reales")
             }
         }
     }
@@ -193,48 +190,13 @@ class TurboController(private val context: Context) {
         scanInstalledGames()
     }
 
-    /**
-     * Lanza automáticamente la barra lateral flotante y abre el juego seleccionado encima.
-     */
-    fun launchGameWithOverlay(game: GameEntry) {
-        _selectedGame.value = game
-        applyPerformanceMode(game.mode, targetPackage = game.packageName)
-        soundEngine.playPreset(SoundPreset.TURBINE_IGNITION, _soundEnabled.value)
-
-        if (!Settings.canDrawOverlays(context)) {
-            _telemetry.update {
-                it.copy(lastShellLog = "Concede permiso de superposición para mostrar la barra en ${game.appName}")
-            }
-            val permIntent = Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:${context.packageName}")
-            ).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(permIntent)
-            return
-        }
-
-        // 1. Iniciar/actualizar automáticamente la barra lateral con el juego activo
-        val overlayIntent = Intent(context, OverlayTurboService::class.java).apply {
-            putExtra(OverlayTurboService.EXTRA_GAME_PACKAGE, game.packageName)
-            putExtra(OverlayTurboService.EXTRA_GAME_NAME, game.appName)
-            putExtra(OverlayTurboService.EXTRA_GAME_MODE, game.mode.name)
-        }
-        ContextCompat.startForegroundService(context, overlayIntent)
-
-        // 2. Lanzar inmediatamente el videojuego seleccionado
-        val launchIntent = context.packageManager.getLaunchIntentForPackage(game.packageName)
-        if (launchIntent != null) {
-            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-            context.startActivity(launchIntent)
-            _telemetry.update {
-                it.copy(lastShellLog = "Lanzando ${game.appName} + Barra Lateral HyperTurbo")
-            }
-        } else {
-            _telemetry.update {
-                it.copy(lastShellLog = "No se encontró actividad de inicio para ${game.appName}")
-            }
+    fun launchSelectedGame() {
+        val target = _selectedGame.value ?: return
+        applyPerformanceMode(target.mode, targetPackage = target.packageName)
+        val intent = context.packageManager.getLaunchIntentForPackage(target.packageName)
+        if (intent != null) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
         }
     }
 
@@ -296,7 +258,7 @@ class TurboController(private val context: Context) {
             val svc = turboService
             if (svc == null) {
                 _telemetry.update {
-                    it.copy(lastShellLog = "Modo ${mode.label} listo • Conecta Shizuku para kernel")
+                    it.copy(lastShellLog = "Modo ${mode.label} activo • Conecta Shizuku para kernel")
                 }
                 return@launch
             }

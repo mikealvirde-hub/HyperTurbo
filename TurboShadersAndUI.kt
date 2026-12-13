@@ -376,7 +376,6 @@ fun HyperTurboDashboard(
             contentPadding = PaddingValues(14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1. CABECERA GAMER CON ICONO PROPIO Y FIRMA OBLIGATORIA
             item {
                 val headerShape = CutCornerShape(topStart = 18.dp, bottomEnd = 18.dp, topEnd = 6.dp, bottomStart = 6.dp)
                 Column(
@@ -428,7 +427,7 @@ fun HyperTurboDashboard(
                                     }
                                 }
                                 Text(
-                                    text = "Game Space • Alldocube 80 Mini Turbo",
+                                    text = "Alldocube 80 Mini Turbo • Mali-G615 MC2",
                                     color = Color(0xFF94A1B8),
                                     fontSize = 11.sp
                                 )
@@ -489,7 +488,6 @@ fun HyperTurboDashboard(
                 }
             }
 
-            // 2. GAME SPACE / LANZADOR INMERSIVO DE JUEGOS ARRIBA DE LOS PERFILES
             item {
                 Column(
                     modifier = Modifier
@@ -506,14 +504,14 @@ fun HyperTurboDashboard(
                     ) {
                         Column {
                             Text(
-                                text = "GAME SPACE • LANZADOR",
+                                text = "BIBLIOTECA DE JUEGOS",
                                 color = Color.White,
                                 fontWeight = FontWeight.Black,
                                 fontSize = 14.sp,
                                 letterSpacing = 0.8.sp
                             )
                             Text(
-                                text = "Al pulsar JUGAR abre el juego + barra lateral automática",
+                                text = "Filtro oficial Android CATEGORY_GAME (${games.size} detectados)",
                                 color = Color(0xFF8C99B0),
                                 fontSize = 11.sp
                             )
@@ -545,92 +543,6 @@ fun HyperTurboDashboard(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // Tarjeta protagonista del juego seleccionado estilo consola Game Turbo
-                    selectedGame?.let { heroGame ->
-                        val heroIcon = remember(heroGame.packageName) {
-                            controller.getAppIcon(heroGame.packageName)
-                        }
-                        val heroShape = CutCornerShape(topStart = 18.dp, bottomEnd = 18.dp, topEnd = 8.dp, bottomStart = 8.dp)
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(heroShape)
-                                .background(
-                                    Brush.horizontalGradient(
-                                        listOf(
-                                            activeMode.accentColor.copy(alpha = 0.25f),
-                                            Color(0xFF151E32),
-                                            Color(0xFF101624)
-                                        )
-                                    )
-                                )
-                                .border(1.4.dp, activeMode.accentColor, heroShape)
-                                .padding(12.dp)
-                        ) {
-                            if (heroIcon != null) {
-                                Image(
-                                    bitmap = heroIcon.toBitmap(140, 140).asImageBitmap(),
-                                    contentDescription = heroGame.appName,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(68.dp)
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .border(1.5.dp, activeMode.secondaryColor, RoundedCornerShape(16.dp))
-                                )
-                            } else {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(68.dp)
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(Color(0xFF222C42))
-                                ) {
-                                    Icon(Icons.Rounded.Speed, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.width(12.dp))
-
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = heroGame.appName,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Black,
-                                    fontSize = 16.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${activeMode.badge} • Barra Lateral Auto",
-                                    color = activeMode.secondaryColor,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Button(
-                                    onClick = { controller.launchGameWithOverlay(heroGame) },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = activeMode.accentColor,
-                                        contentColor = Color(0xFF07090E)
-                                    ),
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "JUGAR + BARRA TURBO",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Black
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-                    }
-
                     if (games.isEmpty()) {
                         Box(
                             contentAlignment = Alignment.Center,
@@ -641,14 +553,14 @@ fun HyperTurboDashboard(
                                 .padding(18.dp)
                         ) {
                             Text(
-                                text = "No se detectaron juegos con CATEGORY_GAME. Toca "Escanear" o usa "+ Agregar".",
+                                text = "No se detectaron juegos con CATEGORY_GAME. Usa Escanear o + Agregar.",
                                 color = Color(0xFF94A1B8),
                                 fontSize = 12.sp
                             )
                         }
                     } else {
                         LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             items(games, key = { it.packageName }) { game ->
@@ -656,78 +568,118 @@ fun HyperTurboDashboard(
                                 val iconDrawable = remember(game.packageName) {
                                     controller.getAppIcon(game.packageName)
                                 }
-                                val cardShape = CutCornerShape(topStart = 12.dp, bottomEnd = 12.dp, topEnd = 6.dp, bottomStart = 6.dp)
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                val cardShape = CutCornerShape(topStart = 14.dp, bottomEnd = 14.dp, topEnd = 6.dp, bottomStart = 6.dp)
+                                Box(
                                     modifier = Modifier
-                                        .width(106.dp)
+                                        .width(136.dp)
                                         .clip(cardShape)
                                         .background(
-                                            if (isSelected) activeMode.accentColor.copy(alpha = 0.22f)
-                                            else Color(0xFF151C2C)
+                                            if (isSelected) {
+                                                Brush.verticalGradient(
+                                                    listOf(
+                                                        activeMode.accentColor.copy(alpha = 0.28f),
+                                                        Color(0xFF141B2B)
+                                                    )
+                                                )
+                                            } else {
+                                                Brush.verticalGradient(
+                                                    listOf(Color(0xFF171F30), Color(0xFF101624))
+                                                )
+                                            }
                                         )
                                         .border(
-                                            width = if (isSelected) 1.5.dp else 1.dp,
+                                            width = if (isSelected) 1.6.dp else 1.dp,
                                             color = if (isSelected) activeMode.accentColor else Color(0xFF253048),
                                             shape = cardShape
                                         )
                                         .clickable { controller.selectGame(game) }
-                                        .padding(8.dp)
+                                        .padding(10.dp)
                                 ) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text(
-                                            text = game.mode.shortLabel,
-                                            color = game.mode.accentColor,
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.ExtraBold
-                                        )
-                                        Icon(
-                                            imageVector = Icons.Rounded.Close,
-                                            contentDescription = "Quitar",
-                                            tint = Color(0xFF6E7B94),
-                                            modifier = Modifier
-                                                .size(13.dp)
-                                                .clickable { controller.removeGameFromLibrary(game.packageName) }
-                                        )
-                                    }
-
-                                    Spacer(modifier = Modifier.height(4.dp))
-
-                                    if (iconDrawable != null) {
-                                        Image(
-                                            bitmap = iconDrawable.toBitmap(96, 96).asImageBitmap(),
-                                            contentDescription = game.appName,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier
-                                                .size(48.dp)
-                                                .clip(RoundedCornerShape(12.dp))
-                                        )
-                                    } else {
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier
-                                                .size(48.dp)
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .background(Color(0xFF222C42))
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            Icon(Icons.Rounded.Speed, contentDescription = null, tint = Color.White)
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(4.dp))
+                                                    .background(game.mode.accentColor.copy(alpha = 0.22f))
+                                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                                            ) {
+                                                Text(
+                                                    text = game.mode.shortLabel,
+                                                    color = game.mode.accentColor,
+                                                    fontSize = 9.sp,
+                                                    fontWeight = FontWeight.ExtraBold
+                                                )
+                                            }
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = "Quitar",
+                                                tint = Color(0xFF6E7B94),
+                                                modifier = Modifier
+                                                    .size(14.dp)
+                                                    .clickable { controller.removeGameFromLibrary(game.packageName) }
+                                            )
+                                        }
+
+                                        Spacer(modifier = Modifier.height(6.dp))
+
+                                        if (iconDrawable != null) {
+                                            Image(
+                                                bitmap = iconDrawable.toBitmap(112, 112).asImageBitmap(),
+                                                contentDescription = game.appName,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .size(58.dp)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(14.dp))
+                                            )
+                                        } else {
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .size(58.dp)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .background(Color(0xFF222C42))
+                                            ) {
+                                                Icon(Icons.Rounded.Speed, contentDescription = null, tint = Color.White)
+                                            }
+                                        }
+
+                                        Spacer(modifier = Modifier.height(8.dp))
+
+                                        Text(
+                                            text = game.appName,
+                                            color = Color.White,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+
+                                        Spacer(modifier = Modifier.height(6.dp))
+
+                                        Button(
+                                            onClick = {
+                                                controller.selectGame(game)
+                                                controller.launchSelectedGame()
+                                            },
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = if (isSelected) activeMode.accentColor else Color(0xFF242F47),
+                                                contentColor = if (isSelected) Color(0xFF07090E) else Color.White
+                                            ),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(28.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(14.dp))
+                                            Spacer(modifier = Modifier.width(3.dp))
+                                            Text("JUGAR", fontSize = 10.sp, fontWeight = FontWeight.Black)
                                         }
                                     }
-
-                                    Spacer(modifier = Modifier.height(6.dp))
-
-                                    Text(
-                                        text = game.appName,
-                                        color = Color.White,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
                                 }
                             }
                         }
@@ -735,7 +687,6 @@ fun HyperTurboDashboard(
                 }
             }
 
-            // 3. PERFILES DE RENDIMIENTO + CONTROLES TÁCTILES FIELES AL PROTOTIPO
             item {
                 Column(
                     modifier = Modifier
@@ -908,13 +859,12 @@ fun HyperTurboDashboard(
                             ),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Vista Previa Barra", fontSize = 12.sp, fontWeight = FontWeight.Black)
+                            Text("Abrir Barra Lateral", fontSize = 12.sp, fontWeight = FontWeight.Black)
                         }
                     }
                 }
             }
 
-            // 4. EFECTOS DE SONIDO PREESTABLECIDOS
             item {
                 Column(
                     modifier = Modifier
@@ -966,7 +916,6 @@ fun HyperTurboDashboard(
                 }
             }
 
-            // 5. TELEMETRÍA EN VIVO DE LOS 8 NÚCLEOS
             item {
                 Column(
                     modifier = Modifier

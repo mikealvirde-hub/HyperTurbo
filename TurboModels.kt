@@ -81,5 +81,5 @@ data class TelemetrySnapshot(
     val ramTotalMb: Long = 8192L,
     val tempCelsius: Float = 38.2f,
     val shizukuConnected: Boolean = false,
-    val lastShellLog: String = "Game Space listo • Dimensity 7400 + Mali-G615 MC2"
+    val lastShellLog: String = "Motor HyperTurbo listo • Dimensity 7400 + Mali-G615 MC2"
 )

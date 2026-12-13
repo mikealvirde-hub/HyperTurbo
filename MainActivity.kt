@@ -79,14 +79,7 @@ class MainActivity : ComponentActivity() {
             )
             startActivity(intent)
         } else {
-            val selected = controller.selectedGame.value
-            val svcIntent = Intent(this, OverlayTurboService::class.java).apply {
-                if (selected != null) {
-                    putExtra(OverlayTurboService.EXTRA_GAME_PACKAGE, selected.packageName)
-                    putExtra(OverlayTurboService.EXTRA_GAME_NAME, selected.appName)
-                    putExtra(OverlayTurboService.EXTRA_GAME_MODE, selected.mode.name)
-                }
-            }
+            val svcIntent = Intent(this, OverlayTurboService::class.java)
             ContextCompat.startForegroundService(this, svcIntent)
         }
     }
