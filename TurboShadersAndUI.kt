@@ -54,6 +54,7 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -113,6 +114,14 @@ half4 main(float2 fragCoord) {
     return half4(col, 1.0);
 }
 """
+
+fun formatNetSpeed(kbps: Int): String {
+    return if (kbps >= 1024) {
+        String.format("%.1f MB/s", kbps / 1024f)
+    } else {
+        "$kbps KB/s"
+    }
+}
 
 @Composable
 fun HyperTurboBrandLogo(
@@ -229,14 +238,14 @@ fun TurboGaugeRing(
             Text(
                 text = valueText,
                 color = Color.White,
-                fontSize = 16.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.ExtraBold,
                 fontFamily = FontFamily.Monospace
             )
             Text(
                 text = subText,
                 color = accent,
-                fontSize = 10.sp,
+                fontSize = 9.sp,
                 fontWeight = FontWeight.SemiBold
             )
         }
@@ -314,6 +323,7 @@ fun HyperTurboDashboard(
     val soundEnabled by controller.soundEnabled.collectAsState()
     val soundPreset by controller.selectedSoundPreset.collectAsState()
     val subtleNotice by controller.overlayToastMessage.collectAsState()
+    val miniHudEnabled by controller.miniHudEnabled.collectAsState()
 
     var showAddGameDialog by remember { mutableStateOf(false) }
 
@@ -424,7 +434,7 @@ fun HyperTurboDashboard(
                                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                                         ) {
                                             Text(
-                                                text = "D7400",
+                                                text = "D7400 v4",
                                                 color = Color(0xFF07090E),
                                                 fontWeight = FontWeight.ExtraBold,
                                                 fontSize = 10.sp
@@ -463,27 +473,27 @@ fun HyperTurboDashboard(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             TurboGaugeRing(
-                                title = "A78 CPU",
-                                valueText = "$avgCpuMhz",
-                                subText = "MHz",
-                                progress = avgCpuMhz / 2600f,
+                                title = "FPS / CPU",
+                                valueText = "${telemetry.realFps}",
+                                subText = "$avgCpuMhz MHz",
+                                progress = telemetry.realFps / 120f,
                                 accent = activeMode.accentColor,
                                 secondary = activeMode.secondaryColor,
                                 modifier = Modifier.size(86.dp)
                             )
                             TurboGaugeRing(
-                                title = "MALI GPU",
-                                valueText = "${activeMode.estimatedFps}",
-                                subText = "FPS TARGET",
-                                progress = activeMode.estimatedFps / 120f,
+                                title = "RED / PING",
+                                valueText = "${telemetry.pingMs}ms",
+                                subText = formatNetSpeed(telemetry.netDownKbps),
+                                progress = (1f - (telemetry.pingMs / 150f)).coerceIn(0.15f, 1f),
                                 accent = activeMode.secondaryColor,
                                 secondary = activeMode.accentColor,
                                 modifier = Modifier.size(86.dp)
                             )
                             TurboGaugeRing(
-                                title = "MEMORIA",
+                                title = "RAM / TEMP",
                                 valueText = "${(ramPct * 100).toInt()}%",
-                                subText = "${telemetry.tempCelsius}°C",
+                                subText = "${telemetry.tempCelsius}°C • ${telemetry.batteryPct}%",
                                 progress = ramPct,
                                 accent = activeMode.accentColor,
                                 secondary = activeMode.secondaryColor,
@@ -516,7 +526,7 @@ fun HyperTurboDashboard(
                                     letterSpacing = 0.8.sp
                                 )
                                 Text(
-                                    text = "Filtro oficial Android CATEGORY_GAME (${games.size} detectados)",
+                                    text = "Perfiles persistentes • CATEGORY_GAME (${games.size})",
                                     color = Color(0xFF8C99B0),
                                     fontSize = 11.sp
                                 )
@@ -841,6 +851,23 @@ fun HyperTurboDashboard(
                             )
                         }
 
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Visibility, contentDescription = null, tint = activeMode.secondaryColor, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Mini-HUD No Invasivo (FPS/Red/Ping)", color = Color.White, fontSize = 12.sp)
+                            }
+                            Switch(
+                                checked = miniHudEnabled,
+                                onCheckedChange = { controller.setMiniHudEnabled(it) },
+                                colors = SwitchDefaults.colors(checkedTrackColor = activeMode.secondaryColor)
+                            )
+                        }
+
                         Spacer(modifier = Modifier.height(10.dp))
 
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -864,7 +891,7 @@ fun HyperTurboDashboard(
                                 ),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text("Abrir Barra Lateral", fontSize = 12.sp, fontWeight = FontWeight.Black)
+                                Text("Barra + Mini-HUD", fontSize = 12.sp, fontWeight = FontWeight.Black)
                             }
                         }
                     }

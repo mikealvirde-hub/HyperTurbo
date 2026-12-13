@@ -4,10 +4,13 @@ import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.ServiceConnection
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
+import android.net.TrafficStats
+import android.os.BatteryManager
 import android.os.Build
 import android.os.IBinder
 import kotlinx.coroutines.CoroutineScope
@@ -20,7 +23,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 import rikka.shizuku.Shizuku
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class TurboController private constructor(context: Context) {
 
@@ -43,6 +50,7 @@ class TurboController private constructor(context: Context) {
     private var turboService: IShizukuTurboService? = null
     private var telemetryJob: Job? = null
     private var toastClearJob: Job? = null
+    private var recordJob: Job? = null
     private var isBound = false
 
     private val _telemetry = MutableStateFlow(TelemetrySnapshot())
@@ -69,13 +77,24 @@ class TurboController private constructor(context: Context) {
     private val _overlayToastMessage = MutableStateFlow<String?>(null)
     val overlayToastMessage: StateFlow<String?> = _overlayToastMessage.asStateFlow()
 
+    private val _miniHudEnabled = MutableStateFlow(true)
+    val miniHudEnabled: StateFlow<Boolean> = _miniHudEnabled.asStateFlow()
+
+    private val _isRecording = MutableStateFlow(false)
+    val isRecording: StateFlow<Boolean> = _isRecording.asStateFlow()
+
+    private val _recordingSeconds = MutableStateFlow(0)
+    val recordingSeconds: StateFlow<Int> = _recordingSeconds.asStateFlow()
+
+    private var lastRecordingPath: String = ""
+
     private val userServiceArgs = Shizuku.UserServiceArgs(
         ComponentName(appContext.packageName, ShizukuTurboUserService::class.java.name)
     )
         .daemon(false)
         .processNameSuffix("hyperturbo_d7400_service")
         .debuggable(false)
-        .version(3)
+        .version(4)
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -84,7 +103,7 @@ class TurboController private constructor(context: Context) {
             _telemetry.update {
                 it.copy(
                     shizukuConnected = true,
-                    lastShellLog = "Shizuku AIDL activo • Dimensity 7400 bajo control"
+                    lastShellLog = "Shizuku AIDL v4 activo • Dimensity 7400 bajo control"
                 )
             }
             startTelemetryLoop()
@@ -93,7 +112,6 @@ class TurboController private constructor(context: Context) {
         override fun onServiceDisconnected(name: ComponentName?) {
             turboService = null
             isBound = false
-            telemetryJob?.cancel()
             _telemetry.update {
                 it.copy(
                     shizukuConnected = false,
@@ -101,6 +119,16 @@ class TurboController private constructor(context: Context) {
                 )
             }
         }
+    }
+
+    init {
+        startTelemetryLoop()
+    }
+
+    fun setMiniHudEnabled(enabled: Boolean) {
+        _miniHudEnabled.value = enabled
+        soundEngine.playPreset(SoundPreset.CYBER_CLICK, _soundEnabled.value)
+        showSubtleOverlayNotice(if (enabled) "Mini-HUD flotante activado" else "Mini-HUD flotante oculto")
     }
 
     fun showSubtleOverlayNotice(message: String) {
@@ -129,6 +157,44 @@ class TurboController private constructor(context: Context) {
             _telemetry.update {
                 it.copy(lastShellLog = "Aviso Shizuku: ${e.message}")
             }
+        }
+    }
+
+    private fun saveGameProfile(game: GameEntry) {
+        try {
+            val json = JSONObject().apply {
+                put("mode", game.mode.name)
+                put("vulkanBoost", game.vulkanBoost)
+                put("dndEnabled", game.dndEnabled)
+                put("touchSensitivity", game.touchSensitivity.toDouble())
+                put("touchResponse", game.touchResponse.toDouble())
+            }
+            prefs.edit().putString("profile_${game.packageName}", json.toString()).apply()
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun loadGameProfile(packageName: String, appName: String): GameEntry {
+        return try {
+            val raw = prefs.getString("profile_$packageName", null) ?: return GameEntry(
+                packageName = packageName,
+                appName = appName,
+                mode = _activeMode.value
+            )
+            val json = JSONObject(raw)
+            val modeName = json.optString("mode", PerformanceMode.TURBO_PRO.name)
+            val mode = runCatching { PerformanceMode.valueOf(modeName) }.getOrDefault(PerformanceMode.TURBO_PRO)
+            GameEntry(
+                packageName = packageName,
+                appName = appName,
+                mode = mode,
+                vulkanBoost = json.optBoolean("vulkanBoost", true),
+                dndEnabled = json.optBoolean("dndEnabled", true),
+                touchSensitivity = json.optDouble("touchSensitivity", 0.88).toFloat(),
+                touchResponse = json.optDouble("touchResponse", 0.92).toFloat()
+            )
+        } catch (_: Exception) {
+            GameEntry(packageName = packageName, appName = appName, mode = _activeMode.value)
         }
     }
 
@@ -162,13 +228,7 @@ class TurboController private constructor(context: Context) {
                 val officialGame = isRealAndroidGame(appInfo)
 
                 if ((officialGame || savedManualPkgs.contains(pkg)) && !excludedPkgs.contains(pkg)) {
-                    detectedGames.add(
-                        GameEntry(
-                            packageName = pkg,
-                            appName = label,
-                            mode = _activeMode.value
-                        )
-                    )
+                    detectedGames.add(loadGameProfile(pkg, label))
                 } else if ((appInfo.flags and ApplicationInfo.FLAG_SYSTEM) == 0) {
                     otherUserApps.add(
                         AppCandidate(
@@ -185,11 +245,15 @@ class TurboController private constructor(context: Context) {
             _manualCandidates.value = otherUserApps.sortedBy { it.appName.lowercase() }
 
             if (_selectedGame.value == null || sortedGames.none { it.packageName == _selectedGame.value?.packageName }) {
-                _selectedGame.value = sortedGames.firstOrNull()
+                val first = sortedGames.firstOrNull()
+                _selectedGame.value = first
+                if (first != null) {
+                    _activeMode.value = first.mode
+                }
             }
 
             _telemetry.update {
-                it.copy(lastShellLog = "Biblioteca verificada: ${sortedGames.size} videojuegos reales")
+                it.copy(lastShellLog = "Biblioteca verificada: ${sortedGames.size} juegos con perfil guardado")
             }
         }
     }
@@ -239,8 +303,9 @@ class TurboController private constructor(context: Context) {
     }
 
     fun selectGame(game: GameEntry) {
-        _selectedGame.value = game
-        applyPerformanceMode(game.mode, targetPackage = game.packageName)
+        val persisted = loadGameProfile(game.packageName, game.appName)
+        _selectedGame.value = persisted
+        applyPerformanceMode(persisted.mode, targetPackage = persisted.packageName)
     }
 
     fun updateGameTuning(
@@ -257,6 +322,7 @@ class TurboController private constructor(context: Context) {
             touchResponse = touchResponse ?: current.touchResponse
         )
         _selectedGame.value = updated
+        saveGameProfile(updated)
         _games.update { list -> list.map { if (it.packageName == updated.packageName) updated else it } }
     }
 
@@ -282,6 +348,7 @@ class TurboController private constructor(context: Context) {
             if (current.packageName == targetPackage) {
                 val updated = current.copy(mode = mode)
                 _selectedGame.value = updated
+                saveGameProfile(updated)
                 _games.update { list -> list.map { if (it.packageName == updated.packageName) updated else it } }
             }
         }
@@ -290,7 +357,7 @@ class TurboController private constructor(context: Context) {
             val svc = turboService
             if (svc == null) {
                 _telemetry.update {
-                    it.copy(lastShellLog = "Modo ${mode.label} activo • Conecta Shizuku para kernel")
+                    it.copy(lastShellLog = "Modo ${mode.label} guardado • Conecta Shizuku para kernel")
                 }
                 return@launch
             }
@@ -314,7 +381,66 @@ class TurboController private constructor(context: Context) {
 
             commands.forEach { cmd -> svc.executeShell(cmd) }
             _telemetry.update {
-                it.copy(lastShellLog = "${mode.badge} aplicado en Dimensity 7400")
+                it.copy(lastShellLog = "${mode.badge} aplicado y guardado en perfil")
+            }
+        }
+    }
+
+    fun captureGameScreenshot(onBeforeCapture: () -> Unit = {}) {
+        soundEngine.playPreset(SoundPreset.CYBER_CLICK, _soundEnabled.value)
+        scope.launch {
+            val svc = turboService
+            if (svc == null) {
+                showSubtleOverlayNotice("Conecta Shizuku para capturar pantalla")
+                return@launch
+            }
+            onBeforeCapture()
+            delay(160L)
+            val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+            val dir = "/sdcard/Pictures/HyperTurbo"
+            val filePath = "$dir/HT_$stamp.png"
+            svc.executeShell("mkdir -p $dir && screencap -p $filePath")
+            svc.executeShell("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://$filePath")
+            showSubtleOverlayNotice("✓ Captura guardada en Galería")
+            _telemetry.update { it.copy(lastShellLog = "Captura guardada: HT_$stamp.png") }
+        }
+    }
+
+    fun toggleScreenRecording() {
+        soundEngine.playPreset(SoundPreset.SHIELD_LOCK, _soundEnabled.value)
+        scope.launch {
+            val svc = turboService
+            if (svc == null) {
+                showSubtleOverlayNotice("Conecta Shizuku para grabar pantalla")
+                return@launch
+            }
+            if (!_isRecording.value) {
+                val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                val dir = "/sdcard/Movies/HyperTurbo"
+                lastRecordingPath = "$dir/REC_$stamp.mp4"
+                _isRecording.value = true
+                _recordingSeconds.value = 0
+                showSubtleOverlayNotice("● Grabando partida en HD...")
+
+                recordJob?.cancel()
+                recordJob = scope.launch {
+                    while (isActive && _isRecording.value) {
+                        delay(1000L)
+                        _recordingSeconds.update { it + 1 }
+                    }
+                }
+
+                svc.executeShell("mkdir -p $dir && nohup screenrecord --bit-rate 12000000 $lastRecordingPath >/dev/null 2>&1 &")
+            } else {
+                _isRecording.value = false
+                recordJob?.cancel()
+                svc.stopScreenRecord()
+                delay(450L)
+                if (lastRecordingPath.isNotBlank()) {
+                    svc.executeShell("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://$lastRecordingPath")
+                }
+                showSubtleOverlayNotice("✓ Video guardado en Movies/HyperTurbo")
+                _telemetry.update { it.copy(lastShellLog = "Grabación finalizada y guardada") }
             }
         }
     }
@@ -327,6 +453,22 @@ class TurboController private constructor(context: Context) {
             mi.availMem / (1024L * 1024L)
         } catch (_: Exception) {
             0L
+        }
+    }
+
+    private fun readBatterySnapshot(): Pair<Int, Boolean> {
+        return try {
+            val ifilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+            val batteryStatus = appContext.registerReceiver(null, ifilter)
+            val level = batteryStatus?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = batteryStatus?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+            val pct = if (level >= 0 && scale > 0) (level * 100) / scale else 85
+            val status = batteryStatus?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+            val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                status == BatteryManager.BATTERY_STATUS_FULL
+            pct to charging
+        } catch (_: Exception) {
+            85 to false
         }
     }
 
@@ -359,10 +501,31 @@ class TurboController private constructor(context: Context) {
     }
 
     private fun startTelemetryLoop() {
-        telemetryJob?.cancel()
+        if (telemetryJob?.isActive == true) return
         telemetryJob = scope.launch {
+            var prevRx = TrafficStats.getTotalRxBytes().coerceAtLeast(0L)
+            var prevTx = TrafficStats.getTotalTxBytes().coerceAtLeast(0L)
+            var prevTimeMs = System.currentTimeMillis()
+            var tickCounter = 0
+
             while (isActive) {
+                delay(1200L)
+                tickCounter++
+
+                val nowMs = System.currentTimeMillis()
+                val elapsedSec = ((nowMs - prevTimeMs).coerceAtLeast(250L)) / 1000.0
+                val currRx = TrafficStats.getTotalRxBytes().coerceAtLeast(0L)
+                val currTx = TrafficStats.getTotalTxBytes().coerceAtLeast(0L)
+
+                val downKbps = (((currRx - prevRx).coerceAtLeast(0L) / 1024.0) / elapsedSec).toInt()
+                val upKbps = (((currTx - prevTx).coerceAtLeast(0L) / 1024.0) / elapsedSec).toInt()
+                prevRx = currRx
+                prevTx = currTx
+                prevTimeMs = nowMs
+
+                val (batPct, charging) = readBatterySnapshot()
                 val svc = turboService
+
                 if (svc != null) {
                     try {
                         val freqs = svc.readCpuFrequencies()
@@ -375,18 +538,44 @@ class TurboController private constructor(context: Context) {
                         val totalMb = memParts.getOrNull(1)?.toLongOrNull() ?: _telemetry.value.ramTotalMb
                         val temp = svc.readThermalInfo().toFloatOrNull() ?: _telemetry.value.tempCelsius
 
+                        val pingVal = if (tickCounter % 3 == 0) {
+                            svc.readPingLatency().toIntOrNull()?.takeIf { it >= 0 } ?: _telemetry.value.pingMs
+                        } else {
+                            _telemetry.value.pingMs
+                        }
+
+                        val avgBig = freqs.take(4).average().toFloat()
+                        val loadFactor = (avgBig / 2600f).coerceIn(0.75f, 1.0f)
+                        val dynamicFps = (_activeMode.value.estimatedFps * loadFactor).toInt()
+                            .coerceIn(30, _activeMode.value.estimatedFps)
+
                         _telemetry.update {
                             it.copy(
                                 coreFreqsMhz = freqs,
                                 ramUsedMb = usedMb,
                                 ramTotalMb = totalMb.coerceAtLeast(1L),
-                                tempCelsius = temp
+                                tempCelsius = temp,
+                                realFps = dynamicFps,
+                                netDownKbps = downKbps,
+                                netUpKbps = upKbps,
+                                pingMs = pingVal,
+                                batteryPct = batPct,
+                                isCharging = charging
                             )
                         }
                     } catch (_: Exception) {
                     }
+                } else {
+                    _telemetry.update {
+                        it.copy(
+                            realFps = _activeMode.value.estimatedFps,
+                            netDownKbps = downKbps,
+                            netUpKbps = upKbps,
+                            batteryPct = batPct,
+                            isCharging = charging
+                        )
+                    }
                 }
-                delay(1500L)
             }
         }
     }

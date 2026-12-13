@@ -20,6 +20,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,13 +31,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
@@ -49,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -69,7 +76,8 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 class OverlayTurboService : Service() {
 
     private var windowManager: WindowManager? = null
-    private var overlayView: ComposeView? = null
+    private var sidePanelView: ComposeView? = null
+    private var miniHudView: ComposeView? = null
     private lateinit var controller: TurboController
 
     private val lifecycleOwner = object : LifecycleOwner, ViewModelStoreOwner, SavedStateRegistryOwner {
@@ -93,6 +101,8 @@ class OverlayTurboService : Service() {
         controller.bindShizukuIfReady()
         startForegroundNotification()
         if (Settings.canDrawOverlays(this)) {
+            windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            attachMiniTelemetryHud()
             attachSidePanel()
         } else {
             stopSelf()
@@ -104,7 +114,7 @@ class OverlayTurboService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 channelId,
-                "HyperTurbo D7400 Barra Lateral",
+                "HyperTurbo D7400 HUD y Barra Lateral",
                 NotificationManager.IMPORTANCE_LOW
             )
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -113,22 +123,138 @@ class OverlayTurboService : Service() {
         val notification: Notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, channelId)
                 .setContentTitle("HyperTurbo D7400 Activo")
-                .setContentText("Barra lateral flotante • Creador: Mike 🐻")
+                .setContentText("Mini-HUD y Barra lateral • Creador: Mike 🐻")
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .build()
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
                 .setContentTitle("HyperTurbo D7400 Activo")
-                .setContentText("Barra lateral flotante • Creador: Mike 🐻")
+                .setContentText("Mini-HUD y Barra lateral • Creador: Mike 🐻")
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .build()
         }
         startForeground(1042, notification)
     }
 
+    private fun attachMiniTelemetryHud() {
+        val hudParams = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.END
+            x = 24
+            y = 18
+        }
+
+        val view = ComposeView(this).apply {
+            setViewTreeLifecycleOwner(lifecycleOwner)
+            setViewTreeViewModelStoreOwner(lifecycleOwner)
+            setViewTreeSavedStateRegistryOwner(lifecycleOwner)
+            setContent {
+                val hudEnabled by controller.miniHudEnabled.collectAsState()
+                val telemetry by controller.telemetry.collectAsState()
+                val activeMode by controller.activeMode.collectAsState()
+                val isRecording by controller.isRecording.collectAsState()
+                val recSecs by controller.recordingSeconds.collectAsState()
+
+                AnimatedVisibility(visible = hudEnabled, enter = fadeIn(), exit = fadeOut()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .pointerInput(Unit) {
+                                detectDragGestures { change, dragAmount ->
+                                    change.consume()
+                                    hudParams.x = (hudParams.x - dragAmount.x.toInt()).coerceAtLeast(0)
+                                    hudParams.y = (hudParams.y + dragAmount.y.toInt()).coerceAtLeast(0)
+                                    try {
+                                        windowManager?.updateViewLayout(this@apply, hudParams)
+                                    } catch (_: Exception) {
+                                    }
+                                }
+                            }
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0x99070B14))
+                            .border(1.dp, activeMode.accentColor.copy(alpha = 0.45f), RoundedCornerShape(50))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        if (isRecording) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFFF1744))
+                            )
+                            Text(
+                                text = String.format("%02d:%02d", recSecs / 60, recSecs % 60),
+                                color = Color(0xFFFF5252),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Black,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+
+                        Text(
+                            text = "${telemetry.realFps} FPS",
+                            color = activeMode.accentColor,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                        Text(text = "•", color = Color(0xFF56637A), fontSize = 10.sp)
+                        Text(
+                            text = "↓${formatNetSpeed(telemetry.netDownKbps)}",
+                            color = Color(0xFFE0E8F5),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                        Text(text = "•", color = Color(0xFF56637A), fontSize = 10.sp)
+                        Text(
+                            text = "${telemetry.pingMs}ms",
+                            color = if (telemetry.pingMs < 60) Color(0xFF00E676) else Color(0xFFFFAB00),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                        Text(text = "•", color = Color(0xFF56637A), fontSize = 10.sp)
+                        Text(
+                            text = "${telemetry.tempCelsius}°C",
+                            color = Color(0xFFBAC5D9),
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (telemetry.isCharging) {
+                                Icon(
+                                    imageVector = Icons.Rounded.BatteryChargingFull,
+                                    contentDescription = null,
+                                    tint = Color(0xFF00E676),
+                                    modifier = Modifier.size(11.dp)
+                                )
+                            }
+                            Text(
+                                text = "${telemetry.batteryPct}%",
+                                color = Color(0xFFBAC5D9),
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        miniHudView = view
+        windowManager?.addView(view, hudParams)
+    }
+
     private fun attachSidePanel() {
-        windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -149,6 +275,9 @@ class OverlayTurboService : Service() {
                 val activeMode by controller.activeMode.collectAsState()
                 val telemetry by controller.telemetry.collectAsState()
                 val subtleNotice by controller.overlayToastMessage.collectAsState()
+                val isRecording by controller.isRecording.collectAsState()
+                val recSecs by controller.recordingSeconds.collectAsState()
+                val miniHudEnabled by controller.miniHudEnabled.collectAsState()
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AnimatedVisibility(
@@ -159,7 +288,7 @@ class OverlayTurboService : Service() {
                         val panelShape = CutCornerShape(topEnd = 20.dp, bottomEnd = 20.dp)
                         Column(
                             modifier = Modifier
-                                .width(275.dp)
+                                .width(286.dp)
                                 .clip(panelShape)
                                 .background(
                                     Brush.verticalGradient(
@@ -219,7 +348,7 @@ class OverlayTurboService : Service() {
                                 Column {
                                     Text("FPS", color = Color(0xFF8C99B0), fontSize = 9.sp)
                                     Text(
-                                        "${activeMode.estimatedFps}",
+                                        "${telemetry.realFps}",
                                         color = activeMode.accentColor,
                                         fontWeight = FontWeight.ExtraBold,
                                         fontFamily = FontFamily.Monospace,
@@ -227,23 +356,23 @@ class OverlayTurboService : Service() {
                                     )
                                 }
                                 Column {
-                                    Text("TEMP", color = Color(0xFF8C99B0), fontSize = 9.sp)
+                                    Text("RED / PING", color = Color(0xFF8C99B0), fontSize = 9.sp)
                                     Text(
-                                        "${telemetry.tempCelsius}°C",
-                                        color = Color.White,
+                                        "${telemetry.pingMs}ms",
+                                        color = Color(0xFF00E676),
                                         fontWeight = FontWeight.ExtraBold,
                                         fontFamily = FontFamily.Monospace,
                                         fontSize = 14.sp
                                     )
                                 }
                                 Column {
-                                    Text("A78 MAX", color = Color(0xFF8C99B0), fontSize = 9.sp)
+                                    Text("TEMP / BAT", color = Color(0xFF8C99B0), fontSize = 9.sp)
                                     Text(
-                                        "${telemetry.coreFreqsMhz.firstOrNull() ?: 2400}MHz",
+                                        "${telemetry.tempCelsius}° • ${telemetry.batteryPct}%",
                                         color = activeMode.secondaryColor,
                                         fontWeight = FontWeight.ExtraBold,
                                         fontFamily = FontFamily.Monospace,
-                                        fontSize = 13.sp
+                                        fontSize = 12.sp
                                     )
                                 }
                             }
@@ -277,10 +406,67 @@ class OverlayTurboService : Service() {
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            // Herramientas tácticas: Captura y Grabación
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color(0xFF1E2840))
+                                        .clickable {
+                                            controller.captureGameScreenshot {
+                                                expanded = false
+                                            }
+                                        }
+                                        .padding(vertical = 8.dp)
+                                ) {
+                                    Icon(Icons.Rounded.CameraAlt, contentDescription = null, tint = activeMode.secondaryColor, modifier = Modifier.size(14.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Captura", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isRecording) Color(0x4DFF1744) else Color(0xFF1E2840))
+                                        .border(
+                                            1.dp,
+                                            if (isRecording) Color(0xFFFF1744) else Color.Transparent,
+                                            RoundedCornerShape(10.dp)
+                                        )
+                                        .clickable { controller.toggleScreenRecording() }
+                                        .padding(vertical = 8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isRecording) Icons.Rounded.Stop else Icons.Rounded.FiberManualRecord,
+                                        contentDescription = null,
+                                        tint = Color(0xFFFF5252),
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = if (isRecording) String.format("%02d:%02d", recSecs / 60, recSecs % 60) else "Grabar",
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(6.dp))
 
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -293,7 +479,7 @@ class OverlayTurboService : Service() {
                                         .clickable { controller.purgeRamAndBoost() }
                                         .padding(vertical = 8.dp)
                                 ) {
-                                    Icon(Icons.Rounded.Memory, contentDescription = null, tint = activeMode.accentColor, modifier = Modifier.size(15.dp))
+                                    Icon(Icons.Rounded.Memory, contentDescription = null, tint = activeMode.accentColor, modifier = Modifier.size(14.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text("Limpiar RAM", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
@@ -302,13 +488,27 @@ class OverlayTurboService : Service() {
                                     horizontalArrangement = Arrangement.Center,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(10.dp))
+                                        .background(if (miniHudEnabled) activeMode.accentColor.copy(alpha = 0.2f) else Color(0xFF1E2840))
+                                        .clickable { controller.setMiniHudEnabled(!miniHudEnabled) }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                                ) {
+                                    Text(
+                                        text = "HUD",
+                                        color = if (miniHudEnabled) activeMode.accentColor else Color(0xFF9AA5B8),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
                                         .background(Color(0xFF1E2840))
                                         .clickable { expanded = false }
-                                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                                        .padding(horizontal = 10.dp, vertical = 8.dp)
                                 ) {
-                                    Icon(Icons.Rounded.Speed, contentDescription = null, tint = Color(0xFF9AA5B8), modifier = Modifier.size(15.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Ocultar", color = Color(0xFF9AA5B8), fontSize = 11.sp)
+                                    Icon(Icons.Rounded.Speed, contentDescription = null, tint = Color(0xFF9AA5B8), modifier = Modifier.size(14.dp))
                                 }
                             }
 
@@ -370,13 +570,19 @@ class OverlayTurboService : Service() {
             }
         }
 
-        overlayView = view
+        sidePanelView = view
         windowManager?.addView(view, params)
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        overlayView?.let {
+        sidePanelView?.let {
+            try {
+                windowManager?.removeView(it)
+            } catch (_: Exception) {
+            }
+        }
+        miniHudView?.let {
             try {
                 windowManager?.removeView(it)
             } catch (_: Exception) {

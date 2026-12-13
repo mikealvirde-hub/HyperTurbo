@@ -5,5 +5,7 @@ interface IShizukuTurboService {
     String readCpuFrequencies();
     String readMemoryInfo();
     String readThermalInfo();
+    String readPingLatency();
+    void stopScreenRecord();
     void destroy();
 }

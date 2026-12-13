@@ -85,6 +85,28 @@ class ShizukuTurboUserService() : IShizukuTurboService.Stub() {
         }
     }
 
+    override fun readPingLatency(): String {
+        return try {
+            val out = executeShell("ping -c 1 -W 1 1.1.1.1")
+            val marker = "time="
+            val idx = out.indexOf(marker)
+            if (idx >= 0) {
+                val sub = out.substring(idx + marker.length)
+                val msStr = sub.takeWhile { it.isDigit() || it == '.' }
+                val ms = msStr.toFloatOrNull()?.toInt() ?: -1
+                if (ms >= 0) "$ms" else "-1"
+            } else {
+                "-1"
+            }
+        } catch (_: Exception) {
+            "-1"
+        }
+    }
+
+    override fun stopScreenRecord() {
+        executeShell("pkill -SIGINT screenrecord || killall -2 screenrecord")
+    }
+
     override fun destroy() {
         Process.killProcess(Process.myPid())
         exitProcess(0)

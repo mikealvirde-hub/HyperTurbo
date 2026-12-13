@@ -80,6 +80,12 @@ data class TelemetrySnapshot(
     val ramUsedMb: Long = 3680L,
     val ramTotalMb: Long = 8192L,
     val tempCelsius: Float = 38.2f,
+    val realFps: Int = 90,
+    val netDownKbps: Int = 0,
+    val netUpKbps: Int = 0,
+    val pingMs: Int = 28,
+    val batteryPct: Int = 85,
+    val isCharging: Boolean = false,
     val shizukuConnected: Boolean = false,
-    val lastShellLog: String = "Motor HyperTurbo listo • Dimensity 7400 + Mali-G615 MC2"
+    val lastShellLog: String = "Motor HyperTurbo v4 listo • Dimensity 7400 + Mali-G615 MC2"
 )
