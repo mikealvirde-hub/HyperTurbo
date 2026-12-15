@@ -233,10 +233,12 @@ class TurboController private constructor(context: Context) {
                 }
                 arr.put(obj)
             }
+            val ramPct = ((_telemetry.value.ramUsedMb * 100L) / _telemetry.value.ramTotalMb.coerceAtLeast(1L)).toInt()
             prefs.edit()
                 .putString("cached_widget_catalog", arr.toString())
                 .putString("widget_active_mode", _activeMode.value.name)
                 .putString("widget_temp", String.format(Locale.US, "%.1f", _telemetry.value.tempCelsius))
+                .putString("widget_ram_pct", "$ramPct%")
                 .apply()
             notifyWidgetUpdate()
         } catch (_: Exception) {
@@ -272,12 +274,9 @@ class TurboController private constructor(context: Context) {
             val component = ComponentName(appContext, HyperTurboWidgetProvider::class.java)
             val ids = mgr.getAppWidgetIds(component)
             if (ids != null && ids.isNotEmpty()) {
-                mgr.notifyAppWidgetViewDataChanged(ids, R.id.widget_games_grid)
-                val intent = Intent(appContext, HyperTurboWidgetProvider::class.java).apply {
-                    action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+                for (id in ids) {
+                    HyperTurboWidgetProvider.updateWidgetInstance(appContext, mgr, id)
                 }
-                appContext.sendBroadcast(intent)
             }
         } catch (_: Exception) {
         }
@@ -370,17 +369,21 @@ class TurboController private constructor(context: Context) {
         scanInstalledGames()
     }
 
-    fun launchGameWithAutoOverlay(packageName: String, appName: String? = null) {
+    fun prepareGameLaunchState(packageName: String, appName: String) {
         bindShizukuIfReady()
+        val entry = loadGameProfile(packageName, appName)
+        _selectedGame.value = entry
+        applyPerformanceMode(entry.mode, targetPackage = entry.packageName)
+    }
+
+    fun launchGameWithAutoOverlay(packageName: String, appName: String? = null) {
         val resolvedName = appName ?: try {
             val ai = appContext.packageManager.getApplicationInfo(packageName, 0)
             appContext.packageManager.getApplicationLabel(ai).toString()
         } catch (_: Exception) {
             packageName
         }
-        val entry = loadGameProfile(packageName, resolvedName)
-        _selectedGame.value = entry
-        applyPerformanceMode(entry.mode, targetPackage = entry.packageName)
+        prepareGameLaunchState(packageName, resolvedName)
 
         val svcIntent = Intent(appContext, OverlayTurboService::class.java).apply {
             putExtra(OverlayTurboService.EXTRA_AUTO_EXPAND, true)

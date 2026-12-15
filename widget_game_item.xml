@@ -2,16 +2,21 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_item_container"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
+    android:layout_height="match_parent"
     android:orientation="vertical"
     android:gravity="center_horizontal"
     android:background="@drawable/bg_widget_card"
-    android:padding="8dp">
+    android:padding="6dp">
 
     <TextView
         android:id="@+id/widget_item_badge"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:background="@drawable/bg_widget_badge_pill"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:paddingTop="1dp"
+        android:paddingBottom="1dp"
         android:text="TURBO"
         android:textColor="#FFAB00"
         android:textSize="8sp"
@@ -19,17 +24,18 @@
 
     <ImageView
         android:id="@+id/widget_item_icon"
-        android:layout_width="42dp"
-        android:layout_height="42dp"
+        android:layout_width="44dp"
+        android:layout_height="0dp"
+        android:layout_weight="1"
         android:layout_marginTop="4dp"
-        android:scaleType="centerCrop"
+        android:layout_marginBottom="4dp"
+        android:scaleType="fitCenter"
         android:contentDescription="Juego" />
 
     <TextView
         android:id="@+id/widget_item_name"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
         android:gravity="center"
         android:maxLines="1"
         android:ellipsize="end"
@@ -45,8 +51,8 @@
         android:layout_marginTop="4dp"
         android:gravity="center"
         android:background="@drawable/bg_widget_chip_accent"
-        android:paddingTop="2dp"
-        android:paddingBottom="2dp"
+        android:paddingTop="3dp"
+        android:paddingBottom="3dp"
         android:text="▶ JUGAR"
         android:textColor="#07090E"
         android:textSize="8sp"

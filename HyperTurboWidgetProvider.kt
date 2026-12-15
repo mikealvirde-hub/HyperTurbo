@@ -11,11 +11,13 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
-import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import android.view.View
 import android.widget.RemoteViews
-import android.widget.RemoteViewsService
+import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import java.util.Locale
 
@@ -23,11 +25,31 @@ class WidgetLaunchActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val pkg = intent.getStringExtra(HyperTurboWidgetProvider.EXTRA_GAME_PACKAGE)
-        val appName = intent.getStringExtra(HyperTurboWidgetProvider.EXTRA_GAME_NAME)
+        val appName = intent.getStringExtra(HyperTurboWidgetProvider.EXTRA_GAME_NAME) ?: pkg ?: "Juego"
+
         if (!pkg.isNullOrBlank()) {
-            TurboController.getInstance(this).launchGameWithAutoOverlay(pkg, appName)
+            val controller = TurboController.getInstance(this)
+            controller.prepareGameLaunchState(pkg, appName)
+
+            if (Settings.canDrawOverlays(this)) {
+                val svcIntent = Intent(this, OverlayTurboService::class.java).apply {
+                    putExtra(OverlayTurboService.EXTRA_AUTO_EXPAND, true)
+                    putExtra(OverlayTurboService.EXTRA_LAUNCHED_GAME, appName)
+                }
+                ContextCompat.startForegroundService(this, svcIntent)
+            }
+
+            Handler(Looper.getMainLooper()).postDelayed({
+                val launchIntent = packageManager.getLaunchIntentForPackage(pkg)
+                if (launchIntent != null) {
+                    launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(launchIntent)
+                }
+                finish()
+            }, 220L)
+        } else {
+            finish()
         }
-        finish()
     }
 }
 
@@ -39,67 +61,132 @@ class HyperTurboWidgetProvider : AppWidgetProvider() {
         const val EXTRA_GAME_PACKAGE = "extra_game_package"
         const val EXTRA_GAME_NAME = "extra_game_name"
 
+        private val SLOT_IDS = intArrayOf(
+            R.id.slot_game_0,
+            R.id.slot_game_1,
+            R.id.slot_game_2,
+            R.id.slot_game_3
+        )
+
         fun updateWidgetInstance(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int) {
             val prefs = context.getSharedPreferences("hyperturbo_games_prefs", Context.MODE_PRIVATE)
             val modeName = prefs.getString("widget_active_mode", PerformanceMode.TURBO_PRO.name)
             val mode = runCatching { PerformanceMode.valueOf(modeName ?: "") }.getOrDefault(PerformanceMode.TURBO_PRO)
-            val tempStr = prefs.getString("widget_temp", "38.2") ?: "38.2"
+            val tempStr = prefs.getString("widget_temp", "38.0") ?: "38.0"
+            val ramPctStr = prefs.getString("widget_ram_pct", "45%") ?: "45%"
             val catalogRaw = prefs.getString("cached_widget_catalog", "[]") ?: "[]"
-            val hasGames = runCatching { JSONArray(catalogRaw).length() > 0 }.getOrDefault(false)
 
             val views = RemoteViews(context.packageName, R.layout.widget_hyperturbo)
             views.setTextViewText(R.id.widget_mode_btn, mode.badge)
-            views.setTextViewText(R.id.widget_telemetry, "${tempStr}°C • ${mode.label} • Mike 🐻")
+            views.setTextViewText(R.id.widget_telemetry, "${tempStr}°C • RAM $ramPctStr • ${mode.label}")
 
             val modeIntent = Intent(context, HyperTurboWidgetProvider::class.java).apply {
                 action = ACTION_WIDGET_MODE
             }
-            val modePending = PendingIntent.getBroadcast(
-                context,
-                101,
-                modeIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            views.setOnClickPendingIntent(
+                R.id.widget_mode_btn,
+                PendingIntent.getBroadcast(
+                    context,
+                    101,
+                    modeIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
             )
-            views.setOnClickPendingIntent(R.id.widget_mode_btn, modePending)
 
             val refreshIntent = Intent(context, HyperTurboWidgetProvider::class.java).apply {
                 action = ACTION_WIDGET_REFRESH
             }
-            val refreshPending = PendingIntent.getBroadcast(
-                context,
-                102,
-                refreshIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            views.setOnClickPendingIntent(
+                R.id.widget_refresh_btn,
+                PendingIntent.getBroadcast(
+                    context,
+                    102,
+                    refreshIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
             )
-            views.setOnClickPendingIntent(R.id.widget_refresh_btn, refreshPending)
 
             val openAppIntent = Intent(context, MainActivity::class.java)
-            val openAppPending = PendingIntent.getActivity(
-                context,
-                103,
-                openAppIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            views.setOnClickPendingIntent(
+                R.id.widget_logo,
+                PendingIntent.getActivity(
+                    context,
+                    103,
+                    openAppIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
             )
-            views.setOnClickPendingIntent(R.id.widget_logo, openAppPending)
 
-            val serviceIntent = Intent(context, HyperTurboWidgetRemoteService::class.java).apply {
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
-                data = Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
+            val arr = runCatching { JSONArray(catalogRaw) }.getOrDefault(JSONArray())
+            val count = arr.length()
+
+            if (count == 0) {
+                views.setViewVisibility(R.id.widget_cards_row, View.GONE)
+                views.setViewVisibility(R.id.widget_empty_view, View.VISIBLE)
+            } else {
+                views.setViewVisibility(R.id.widget_cards_row, View.VISIBLE)
+                views.setViewVisibility(R.id.widget_empty_view, View.GONE)
+
+                for (i in SLOT_IDS.indices) {
+                    val slotId = SLOT_IDS[i]
+                    if (i < count) {
+                        val obj = arr.getJSONObject(i)
+                        val pkg = obj.optString("pkg")
+                        val name = obj.optString("name")
+                        val gModeName = obj.optString("mode", mode.name)
+                        val gMode = runCatching { PerformanceMode.valueOf(gModeName) }.getOrDefault(mode)
+
+                        val cardViews = RemoteViews(context.packageName, R.layout.widget_game_item)
+                        cardViews.setTextViewText(R.id.widget_item_badge, gMode.shortLabel.uppercase(Locale.US))
+                        cardViews.setTextViewText(R.id.widget_item_name, name)
+
+                        val bmp = loadAppIconBitmap(context, pkg)
+                        if (bmp != null) {
+                            cardViews.setImageViewBitmap(R.id.widget_item_icon, bmp)
+                        } else {
+                            cardViews.setImageViewResource(R.id.widget_item_icon, R.mipmap.ic_launcher)
+                        }
+
+                        val launchIntent = Intent(context, WidgetLaunchActivity::class.java).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                            putExtra(EXTRA_GAME_PACKAGE, pkg)
+                            putExtra(EXTRA_GAME_NAME, name)
+                        }
+                        val pendingLaunch = PendingIntent.getActivity(
+                            context,
+                            300 + i,
+                            launchIntent,
+                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                        )
+                        cardViews.setOnClickPendingIntent(R.id.widget_item_container, pendingLaunch)
+
+                        views.removeAllViews(slotId)
+                        views.addView(slotId, cardViews)
+                        views.setViewVisibility(slotId, View.VISIBLE)
+                    } else {
+                        views.setViewVisibility(slotId, View.GONE)
+                    }
+                }
             }
-            views.setRemoteAdapter(R.id.widget_games_grid, serviceIntent)
-            views.setEmptyView(R.id.widget_games_grid, R.id.widget_empty_view)
-            views.setViewVisibility(R.id.widget_empty_view, if (hasGames) View.GONE else View.VISIBLE)
-
-            val launchTemplate = Intent(context, WidgetLaunchActivity::class.java)
-            val launchPending = PendingIntent.getActivity(
-                context,
-                201,
-                launchTemplate,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-            )
-            views.setPendingIntentTemplate(R.id.widget_games_grid, launchPending)
 
             appWidgetManager.updateAppWidget(appWidgetId, views)
+        }
+
+        private fun loadAppIconBitmap(context: Context, packageName: String): Bitmap? {
+            return try {
+                val drawable: Drawable = context.packageManager.getApplicationIcon(packageName)
+                if (drawable is BitmapDrawable && drawable.bitmap != null) {
+                    Bitmap.createScaledBitmap(drawable.bitmap, 112, 112, true)
+                } else {
+                    val bmp = Bitmap.createBitmap(112, 112, Bitmap.Config.ARGB_8888)
+                    val canvas = Canvas(bmp)
+                    drawable.setBounds(0, 0, canvas.width, canvas.height)
+                    drawable.draw(canvas)
+                    bmp
+                }
+            } catch (_: Exception) {
+                null
+            }
         }
     }
 
@@ -131,98 +218,4 @@ class HyperTurboWidgetProvider : AppWidgetProvider() {
             updateWidgetInstance(context, mgr, id)
         }
     }
-}
-
-class HyperTurboWidgetRemoteService : RemoteViewsService() {
-    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory {
-        return HyperTurboGameListFactory(applicationContext)
-    }
-}
-
-class HyperTurboGameListFactory(private val context: Context) : RemoteViewsService.RemoteViewsFactory {
-
-    private data class WidgetGameItem(
-        val packageName: String,
-        val appName: String,
-        val modeShort: String
-    )
-
-    private val items = mutableListOf<WidgetGameItem>()
-
-    override fun onCreate() {
-        reloadItems()
-    }
-
-    override fun onDataSetChanged() {
-        reloadItems()
-    }
-
-    private fun reloadItems() {
-        items.clear()
-        try {
-            val prefs = context.getSharedPreferences("hyperturbo_games_prefs", Context.MODE_PRIVATE)
-            val raw = prefs.getString("cached_widget_catalog", "[]") ?: "[]"
-            val arr = JSONArray(raw)
-            for (i in 0 until arr.length()) {
-                val obj = arr.getJSONObject(i)
-                val pkg = obj.optString("pkg")
-                val name = obj.optString("name")
-                val modeName = obj.optString("mode", PerformanceMode.TURBO_PRO.name)
-                val mode = runCatching { PerformanceMode.valueOf(modeName) }.getOrDefault(PerformanceMode.TURBO_PRO)
-                if (pkg.isNotBlank() && name.isNotBlank()) {
-                    items.add(WidgetGameItem(pkg, name, mode.shortLabel))
-                }
-            }
-        } catch (_: Exception) {
-        }
-    }
-
-    override fun onDestroy() {
-        items.clear()
-    }
-
-    override fun getCount(): Int = items.size
-
-    override fun getViewAt(position: Int): RemoteViews {
-        val item = items.getOrNull(position) ?: return RemoteViews(context.packageName, R.layout.widget_game_item)
-        val rv = RemoteViews(context.packageName, R.layout.widget_game_item)
-        rv.setTextViewText(R.id.widget_item_badge, item.modeShort.uppercase(Locale.US))
-        rv.setTextViewText(R.id.widget_item_name, item.appName)
-
-        val iconBmp = loadAppIconBitmap(item.packageName)
-        if (iconBmp != null) {
-            rv.setImageViewBitmap(R.id.widget_item_icon, iconBmp)
-        } else {
-            rv.setImageViewResource(R.id.widget_item_icon, R.mipmap.ic_launcher)
-        }
-
-        val fillIn = Intent().apply {
-            putExtra(HyperTurboWidgetProvider.EXTRA_GAME_PACKAGE, item.packageName)
-            putExtra(HyperTurboWidgetProvider.EXTRA_GAME_NAME, item.appName)
-        }
-        rv.setOnClickFillInIntent(R.id.widget_item_container, fillIn)
-        return rv
-    }
-
-    private fun loadAppIconBitmap(packageName: String): Bitmap? {
-        return try {
-            val drawable: Drawable = context.packageManager.getApplicationIcon(packageName)
-            if (drawable is BitmapDrawable && drawable.bitmap != null) {
-                Bitmap.createScaledBitmap(drawable.bitmap, 96, 96, true)
-            } else {
-                val bmp = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
-                val canvas = Canvas(bmp)
-                drawable.setBounds(0, 0, canvas.width, canvas.height)
-                drawable.draw(canvas)
-                bmp
-            }
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    override fun getLoadingView(): RemoteViews? = null
-    override fun getViewTypeCount(): Int = 1
-    override fun getItemId(position: Int): Long = position.toLong()
-    override fun hasStableIds(): Boolean = true
 }
