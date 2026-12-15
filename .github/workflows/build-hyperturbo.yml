@@ -19,6 +19,8 @@ jobs:
           mkdir -p app/src/main/aidl/com/mikebear/hyperturbo
           mkdir -p app/src/main/res/values
           mkdir -p app/src/main/res/drawable
+          mkdir -p app/src/main/res/layout
+          mkdir -p app/src/main/res/xml
           mkdir -p app/src/main/res/mipmap-anydpi-v26
 
           [ -f "app-build.gradle.kts" ] && mv -f "app-build.gradle.kts" "app/build.gradle.kts"
@@ -28,7 +30,11 @@ jobs:
           [ -f "themes.xml" ] && mv -f "themes.xml" "app/src/main/res/values/themes.xml"
           [ -f "IShizukuTurboService.aidl" ] && mv -f "IShizukuTurboService.aidl" "app/src/main/aidl/com/mikebear/hyperturbo/IShizukuTurboService.aidl"
 
-          for f in ShizukuTurboUserService.kt TurboModels.kt SoundAndHapticsEngine.kt TurboController.kt TurboShadersAndUI.kt OverlayTurboService.kt MainActivity.kt; do
+          [ -f "hyperturbo_widget_info.xml" ] && mv -f "hyperturbo_widget_info.xml" "app/src/main/res/xml/hyperturbo_widget_info.xml"
+          [ -f "widget_hyperturbo.xml" ] && mv -f "widget_hyperturbo.xml" "app/src/main/res/layout/widget_hyperturbo.xml"
+          [ -f "widget_game_item.xml" ] && mv -f "widget_game_item.xml" "app/src/main/res/layout/widget_game_item.xml"
+
+          for f in ShizukuTurboUserService.kt TurboModels.kt SoundAndHapticsEngine.kt TurboController.kt TurboShadersAndUI.kt OverlayTurboService.kt MainActivity.kt HyperTurboWidgetProvider.kt; do
             [ -f "$f" ] && mv -f "$f" "app/src/main/java/com/mikebear/hyperturbo/$f"
           done
 
@@ -55,6 +61,41 @@ jobs:
               <path android:fillColor="#FFAB00"
                   android:pathData="M58,28 L39,55 L53,55 L47,80 L69,51 L55,51 Z" />
           </vector>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/drawable/bg_widget_gamer.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#EB0B101C" />
+              <corners android:radius="20dp" />
+              <stroke android:width="1.5dp" android:color="#FF3D00" />
+          </shape>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/drawable/bg_widget_card.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#FF151D2E" />
+              <corners android:radius="14dp" />
+              <stroke android:width="1dp" android:color="#26334D" />
+          </shape>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/drawable/bg_widget_chip_accent.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#FF3D00" />
+              <corners android:radius="8dp" />
+          </shape>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/drawable/bg_widget_chip_dark.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#FF1B253A" />
+              <corners android:radius="8dp" />
+              <stroke android:width="1dp" android:color="#00E5FF" />
+          </shape>
           EOF
 
           cat << 'EOF' > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
