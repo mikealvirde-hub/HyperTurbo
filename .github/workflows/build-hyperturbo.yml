@@ -66,7 +66,7 @@ jobs:
           cat << 'EOF' > app/src/main/res/drawable/bg_widget_gamer.xml
           <?xml version="1.0" encoding="utf-8"?>
           <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-              <solid android:color="#EB0B101C" />
+              <solid android:color="#F00B101C" />
               <corners android:radius="20dp" />
               <stroke android:width="1.5dp" android:color="#FF3D00" />
           </shape>
@@ -81,10 +81,35 @@ jobs:
           </shape>
           EOF
 
+          cat << 'EOF' > app/src/main/res/drawable/bg_widget_mode_group.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#FF121826" />
+              <corners android:radius="10dp" />
+              <stroke android:width="1dp" android:color="#283552" />
+          </shape>
+          EOF
+
           cat << 'EOF' > app/src/main/res/drawable/bg_widget_chip_accent.xml
           <?xml version="1.0" encoding="utf-8"?>
           <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
               <solid android:color="#FF3D00" />
+              <corners android:radius="8dp" />
+          </shape>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/drawable/bg_widget_chip_eco.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#00E5FF" />
+              <corners android:radius="8dp" />
+          </shape>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/drawable/bg_widget_chip_bal.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#2979FF" />
               <corners android:radius="8dp" />
           </shape>
           EOF
