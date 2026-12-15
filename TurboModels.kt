@@ -52,6 +52,12 @@ enum class PerformanceMode(
     )
 }
 
+enum class RecordingQuality(val label: String, val bitRate: Int) {
+    HD_8M("8 Mbps (Ligero)", 8_000_000),
+    FHD_14M("14 Mbps (Estándar)", 14_000_000),
+    ULTRA_20M("20 Mbps (Ultra)", 20_000_000)
+}
+
 enum class SoundPreset(val title: String, val freqStart: Double, val freqEnd: Double, val durationMs: Int) {
     TURBINE_IGNITION("Turbina D7400", 190.0, 1080.0, 260),
     CYBER_CLICK("Pulso Táctico", 680.0, 1360.0, 110),
@@ -87,5 +93,5 @@ data class TelemetrySnapshot(
     val batteryPct: Int = 85,
     val isCharging: Boolean = false,
     val shizukuConnected: Boolean = false,
-    val lastShellLog: String = "Motor HyperTurbo v4 listo • Dimensity 7400 + Mali-G615 MC2"
+    val lastShellLog: String = "Motor HyperTurbo v5 listo • Widget + Dimensity 7400"
 )

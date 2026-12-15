@@ -75,10 +75,16 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 
 class OverlayTurboService : Service() {
 
+    companion object {
+        const val EXTRA_AUTO_EXPAND = "extra_auto_expand"
+        const val EXTRA_LAUNCHED_GAME = "extra_launched_game"
+    }
+
     private var windowManager: WindowManager? = null
     private var sidePanelView: ComposeView? = null
     private var miniHudView: ComposeView? = null
     private lateinit var controller: TurboController
+    private val autoExpandTrigger = mutableStateOf(true)
 
     private val lifecycleOwner = object : LifecycleOwner, ViewModelStoreOwner, SavedStateRegistryOwner {
         private val registry = LifecycleRegistry(this)
@@ -109,6 +115,17 @@ class OverlayTurboService : Service() {
         }
     }
 
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.getBooleanExtra(EXTRA_AUTO_EXPAND, false) == true) {
+            autoExpandTrigger.value = true
+            val gameName = intent.getStringExtra(EXTRA_LAUNCHED_GAME)
+            if (!gameName.isNullOrBlank()) {
+                controller.showSubtleOverlayNotice("▶ $gameName • Barra HyperTurbo activa")
+            }
+        }
+        return START_STICKY
+    }
+
     private fun startForegroundNotification() {
         val channelId = "hyperturbo_overlay_channel"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -122,14 +139,14 @@ class OverlayTurboService : Service() {
         }
         val notification: Notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, channelId)
-                .setContentTitle("HyperTurbo D7400 Activo")
+                .setContentTitle("HyperTurbo D7400 v5 Activo")
                 .setContentText("Mini-HUD y Barra lateral • Creador: Mike 🐻")
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .build()
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
-                .setContentTitle("HyperTurbo D7400 Activo")
+                .setContentTitle("HyperTurbo D7400 v5 Activo")
                 .setContentText("Mini-HUD y Barra lateral • Creador: Mike 🐻")
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .build()
@@ -157,12 +174,17 @@ class OverlayTurboService : Service() {
             setViewTreeSavedStateRegistryOwner(lifecycleOwner)
             setContent {
                 val hudEnabled by controller.miniHudEnabled.collectAsState()
+                val suspendClean by controller.suspendOverlaysForCleanCapture.collectAsState()
                 val telemetry by controller.telemetry.collectAsState()
                 val activeMode by controller.activeMode.collectAsState()
                 val isRecording by controller.isRecording.collectAsState()
                 val recSecs by controller.recordingSeconds.collectAsState()
 
-                AnimatedVisibility(visible = hudEnabled, enter = fadeIn(), exit = fadeOut()) {
+                AnimatedVisibility(
+                    visible = hudEnabled && !suspendClean,
+                    enter = fadeIn(),
+                    exit = fadeOut()
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -271,7 +293,8 @@ class OverlayTurboService : Service() {
             setViewTreeViewModelStoreOwner(lifecycleOwner)
             setViewTreeSavedStateRegistryOwner(lifecycleOwner)
             setContent {
-                var expanded by remember { mutableStateOf(true) }
+                var expanded by remember { autoExpandTrigger }
+                val suspendClean by controller.suspendOverlaysForCleanCapture.collectAsState()
                 val activeMode by controller.activeMode.collectAsState()
                 val telemetry by controller.telemetry.collectAsState()
                 val subtleNotice by controller.overlayToastMessage.collectAsState()
@@ -279,291 +302,292 @@ class OverlayTurboService : Service() {
                 val recSecs by controller.recordingSeconds.collectAsState()
                 val miniHudEnabled by controller.miniHudEnabled.collectAsState()
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AnimatedVisibility(
-                        visible = expanded,
-                        enter = slideInHorizontally() + fadeIn(),
-                        exit = slideOutHorizontally() + fadeOut()
-                    ) {
-                        val panelShape = CutCornerShape(topEnd = 20.dp, bottomEnd = 20.dp)
-                        Column(
-                            modifier = Modifier
-                                .width(286.dp)
-                                .clip(panelShape)
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(Color(0xF50B101D), Color(0xF5121A2E))
-                                    )
-                                )
-                                .border(1.4.dp, activeMode.accentColor, panelShape)
-                                .padding(14.dp)
+                AnimatedVisibility(visible = !suspendClean, enter = fadeIn(), exit = fadeOut()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AnimatedVisibility(
+                            visible = expanded,
+                            enter = slideInHorizontally() + fadeIn(),
+                            exit = slideOutHorizontally() + fadeOut()
                         ) {
-                            Row(
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    HyperTurboBrandLogo(
-                                        accent = activeMode.accentColor,
-                                        secondary = activeMode.secondaryColor,
-                                        modifier = Modifier.size(30.dp)
+                            val panelShape = CutCornerShape(topEnd = 20.dp, bottomEnd = 20.dp)
+                            Column(
+                                modifier = Modifier
+                                    .width(286.dp)
+                                    .clip(panelShape)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(Color(0xF50B101D), Color(0xF5121A2E))
+                                        )
                                     )
-                                    Spacer(modifier = Modifier.width(8.dp))
+                                    .border(1.4.dp, activeMode.accentColor, panelShape)
+                                    .padding(14.dp)
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        HyperTurboBrandLogo(
+                                            accent = activeMode.accentColor,
+                                            secondary = activeMode.secondaryColor,
+                                            modifier = Modifier.size(30.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Column {
+                                            Text(
+                                                text = "HYPERTURBO D7400",
+                                                color = Color.White,
+                                                fontWeight = FontWeight.Black,
+                                                fontSize = 12.sp
+                                            )
+                                            Text(
+                                                text = "Creador: Mike 🐻",
+                                                color = activeMode.secondaryColor,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Cerrar",
+                                        tint = Color(0xFF9AA5B8),
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .clickable { stopSelf() }
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(10.dp))
+
+                                Row(
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color(0xFF161E31))
+                                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                                ) {
                                     Column {
+                                        Text("FPS", color = Color(0xFF8C99B0), fontSize = 9.sp)
                                         Text(
-                                            text = "HYPERTURBO D7400",
-                                            color = Color.White,
-                                            fontWeight = FontWeight.Black,
+                                            "${telemetry.realFps}",
+                                            color = activeMode.accentColor,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 14.sp
+                                        )
+                                    }
+                                    Column {
+                                        Text("RED / PING", color = Color(0xFF8C99B0), fontSize = 9.sp)
+                                        Text(
+                                            "${telemetry.pingMs}ms",
+                                            color = Color(0xFF00E676),
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 14.sp
+                                        )
+                                    }
+                                    Column {
+                                        Text("TEMP / BAT", color = Color(0xFF8C99B0), fontSize = 9.sp)
+                                        Text(
+                                            "${telemetry.tempCelsius}° • ${telemetry.batteryPct}%",
+                                            color = activeMode.secondaryColor,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontFamily = FontFamily.Monospace,
                                             fontSize = 12.sp
                                         )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(10.dp))
+
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    PerformanceMode.entries.forEach { mode ->
+                                        val isSel = activeMode == mode
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(
+                                                    if (isSel) mode.accentColor else Color(0xFF1A2338)
+                                                )
+                                                .clickable { controller.applyPerformanceMode(mode) }
+                                                .padding(vertical = 8.dp)
+                                        ) {
+                                            Text(
+                                                text = mode.shortLabel,
+                                                color = if (isSel) Color(0xFF07090E) else Color.White,
+                                                fontWeight = FontWeight.Black,
+                                                fontSize = 11.sp
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color(0xFF1E2840))
+                                            .clickable {
+                                                controller.captureGameScreenshot {
+                                                    expanded = false
+                                                }
+                                            }
+                                            .padding(vertical = 8.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.CameraAlt, contentDescription = null, tint = activeMode.secondaryColor, modifier = Modifier.size(14.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Captura", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (isRecording) Color(0x4DFF1744) else Color(0xFF1E2840))
+                                            .border(
+                                                1.dp,
+                                                if (isRecording) Color(0xFFFF1744) else Color.Transparent,
+                                                RoundedCornerShape(10.dp)
+                                            )
+                                            .clickable { controller.toggleScreenRecording() }
+                                            .padding(vertical = 8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isRecording) Icons.Rounded.Stop else Icons.Rounded.FiberManualRecord,
+                                            contentDescription = null,
+                                            tint = Color(0xFFFF5252),
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
                                         Text(
-                                            text = "Creador: Mike 🐻",
-                                            color = activeMode.secondaryColor,
-                                            fontSize = 10.sp,
+                                            text = if (isRecording) String.format("%02d:%02d", recSecs / 60, recSecs % 60) else "Grabar",
+                                            color = Color.White,
+                                            fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
                                 }
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Cerrar",
-                                    tint = Color(0xFF9AA5B8),
-                                    modifier = Modifier
-                                        .size(18.dp)
-                                        .clickable { stopSelf() }
-                                )
-                            }
 
-                            Spacer(modifier = Modifier.height(10.dp))
+                                Spacer(modifier = Modifier.height(6.dp))
 
-                            Row(
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFF161E31))
-                                    .padding(horizontal = 10.dp, vertical = 8.dp)
-                            ) {
-                                Column {
-                                    Text("FPS", color = Color(0xFF8C99B0), fontSize = 9.sp)
-                                    Text(
-                                        "${telemetry.realFps}",
-                                        color = activeMode.accentColor,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 14.sp
-                                    )
-                                }
-                                Column {
-                                    Text("RED / PING", color = Color(0xFF8C99B0), fontSize = 9.sp)
-                                    Text(
-                                        "${telemetry.pingMs}ms",
-                                        color = Color(0xFF00E676),
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 14.sp
-                                    )
-                                }
-                                Column {
-                                    Text("TEMP / BAT", color = Color(0xFF8C99B0), fontSize = 9.sp)
-                                    Text(
-                                        "${telemetry.tempCelsius}° • ${telemetry.batteryPct}%",
-                                        color = activeMode.secondaryColor,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 12.sp
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                PerformanceMode.entries.forEach { mode ->
-                                    val isSel = activeMode == mode
-                                    Box(
-                                        contentAlignment = Alignment.Center,
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center,
                                         modifier = Modifier
                                             .weight(1f)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(
-                                                if (isSel) mode.accentColor else Color(0xFF1A2338)
-                                            )
-                                            .clickable { controller.applyPerformanceMode(mode) }
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color(0xFF1E2840))
+                                            .clickable { controller.purgeRamAndBoost() }
                                             .padding(vertical = 8.dp)
                                     ) {
-                                        Text(
-                                            text = mode.shortLabel,
-                                            color = if (isSel) Color(0xFF07090E) else Color.White,
-                                            fontWeight = FontWeight.Black,
-                                            fontSize = 11.sp
-                                        )
+                                        Icon(Icons.Rounded.Memory, contentDescription = null, tint = activeMode.accentColor, modifier = Modifier.size(14.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Limpiar RAM", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            // Herramientas tácticas: Captura y Grabación
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0xFF1E2840))
-                                        .clickable {
-                                            controller.captureGameScreenshot {
-                                                expanded = false
-                                            }
-                                        }
-                                        .padding(vertical = 8.dp)
-                                ) {
-                                    Icon(Icons.Rounded.CameraAlt, contentDescription = null, tint = activeMode.secondaryColor, modifier = Modifier.size(14.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Captura", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                }
-
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(if (isRecording) Color(0x4DFF1744) else Color(0xFF1E2840))
-                                        .border(
-                                            1.dp,
-                                            if (isRecording) Color(0xFFFF1744) else Color.Transparent,
-                                            RoundedCornerShape(10.dp)
-                                        )
-                                        .clickable { controller.toggleScreenRecording() }
-                                        .padding(vertical = 8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (isRecording) Icons.Rounded.Stop else Icons.Rounded.FiberManualRecord,
-                                        contentDescription = null,
-                                        tint = Color(0xFFFF5252),
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = if (isRecording) String.format("%02d:%02d", recSecs / 60, recSecs % 60) else "Grabar",
-                                        color = Color.White,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0xFF1E2840))
-                                        .clickable { controller.purgeRamAndBoost() }
-                                        .padding(vertical = 8.dp)
-                                ) {
-                                    Icon(Icons.Rounded.Memory, contentDescription = null, tint = activeMode.accentColor, modifier = Modifier.size(14.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Limpiar RAM", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(if (miniHudEnabled) activeMode.accentColor.copy(alpha = 0.2f) else Color(0xFF1E2840))
-                                        .clickable { controller.setMiniHudEnabled(!miniHudEnabled) }
-                                        .padding(horizontal = 10.dp, vertical = 8.dp)
-                                ) {
-                                    Text(
-                                        text = "HUD",
-                                        color = if (miniHudEnabled) activeMode.accentColor else Color(0xFF9AA5B8),
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0xFF1E2840))
-                                        .clickable { expanded = false }
-                                        .padding(horizontal = 10.dp, vertical = 8.dp)
-                                ) {
-                                    Icon(Icons.Rounded.Speed, contentDescription = null, tint = Color(0xFF9AA5B8), modifier = Modifier.size(14.dp))
-                                }
-                            }
-
-                            AnimatedVisibility(visible = subtleNotice != null) {
-                                Column {
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Box(
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center,
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(Color(0xB3090E1A))
-                                            .border(1.dp, activeMode.accentColor.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
-                                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (miniHudEnabled) activeMode.accentColor.copy(alpha = 0.2f) else Color(0xFF1E2840))
+                                            .clickable { controller.setMiniHudEnabled(!miniHudEnabled) }
+                                            .padding(horizontal = 10.dp, vertical = 8.dp)
                                     ) {
                                         Text(
-                                            text = subtleNotice.orEmpty(),
-                                            color = Color(0xFFE2E8F4),
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.SemiBold
+                                            text = "HUD",
+                                            color = if (miniHudEnabled) activeMode.accentColor else Color(0xFF9AA5B8),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
                                         )
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color(0xFF1E2840))
+                                            .clickable { expanded = false }
+                                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Speed, contentDescription = null, tint = Color(0xFF9AA5B8), modifier = Modifier.size(14.dp))
+                                    }
+                                }
+
+                                AnimatedVisibility(visible = subtleNotice != null) {
+                                    Column {
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(Color(0xB3090E1A))
+                                                .border(1.dp, activeMode.accentColor.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                        ) {
+                                            Text(
+                                                text = subtleNotice.orEmpty(),
+                                                color = Color(0xFFE2E8F4),
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    val tabShape = CutCornerShape(topEnd = 12.dp, bottomEnd = 12.dp)
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .clip(tabShape)
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color(0xEB0E1422), Color(0xEB182238))
+                        val tabShape = CutCornerShape(topEnd = 12.dp, bottomEnd = 12.dp)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .clip(tabShape)
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(Color(0xEB0E1422), Color(0xEB182238))
+                                    )
                                 )
-                            )
-                            .border(1.4.dp, activeMode.accentColor, tabShape)
-                            .clickable { expanded = !expanded }
-                            .padding(horizontal = 6.dp, vertical = 22.dp)
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                imageVector = Icons.Rounded.Bolt,
-                                contentDescription = "HyperTurbo",
-                                tint = activeMode.accentColor,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Box(
-                                modifier = Modifier
-                                    .width(3.dp)
-                                    .height(22.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(activeMode.secondaryColor)
-                            )
+                                .border(1.4.dp, activeMode.accentColor, tabShape)
+                                .clickable { expanded = !expanded }
+                                .padding(horizontal = 6.dp, vertical = 22.dp)
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Bolt,
+                                    contentDescription = "HyperTurbo",
+                                    tint = activeMode.accentColor,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .width(3.dp)
+                                        .height(22.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(activeMode.secondaryColor)
+                                )
+                            }
                         }
                     }
                 }

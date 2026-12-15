@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">HyperTurbo D7400</string>
     <string name="creator_signature">Creador: Mike 🐻</string>
+    <string name="widget_description">Catálogo gamer en tiempo real con acceso directo y barra flotante automática para Dimensity 7400</string>
 </resources>

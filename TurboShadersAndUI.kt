@@ -1,5 +1,7 @@
 package com.mikebear.hyperturbo
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
@@ -54,7 +56,9 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -86,6 +90,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -315,6 +320,7 @@ fun HyperTurboDashboard(
     onOpenFloatingOverlay: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val games by controller.games.collectAsState()
     val candidates by controller.manualCandidates.collectAsState()
     val selectedGame by controller.selectedGame.collectAsState()
@@ -324,6 +330,8 @@ fun HyperTurboDashboard(
     val soundPreset by controller.selectedSoundPreset.collectAsState()
     val subtleNotice by controller.overlayToastMessage.collectAsState()
     val miniHudEnabled by controller.miniHudEnabled.collectAsState()
+    val recQuality by controller.recordingQuality.collectAsState()
+    val cleanRecHide by controller.cleanRecordHideOverlays.collectAsState()
 
     var showAddGameDialog by remember { mutableStateOf(false) }
 
@@ -434,7 +442,7 @@ fun HyperTurboDashboard(
                                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                                         ) {
                                             Text(
-                                                text = "D7400 v4",
+                                                text = "D7400 v5",
                                                 color = Color(0xFF07090E),
                                                 fontWeight = FontWeight.ExtraBold,
                                                 fontSize = 10.sp
@@ -526,7 +534,7 @@ fun HyperTurboDashboard(
                                     letterSpacing = 0.8.sp
                                 )
                                 Text(
-                                    text = "Perfiles persistentes • CATEGORY_GAME (${games.size})",
+                                    text = "Sincronizada con Widget de Escritorio (${games.size})",
                                     color = Color(0xFF8C99B0),
                                     fontSize = 11.sp
                                 )
@@ -535,10 +543,10 @@ fun HyperTurboDashboard(
                                 OutlinedButton(
                                     onClick = { showAddGameDialog = true },
                                     border = BorderStroke(1.dp, activeMode.accentColor.copy(alpha = 0.6f)),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                                 ) {
-                                    Icon(Icons.Rounded.Add, contentDescription = null, tint = activeMode.accentColor, modifier = Modifier.size(15.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Icon(Icons.Rounded.Add, contentDescription = null, tint = activeMode.accentColor, modifier = Modifier.size(14.dp))
+                                    Spacer(modifier = Modifier.width(3.dp))
                                     Text("Agregar", color = Color.White, fontSize = 11.sp)
                                 }
                                 Button(
@@ -547,10 +555,10 @@ fun HyperTurboDashboard(
                                         containerColor = activeMode.accentColor,
                                         contentColor = Color(0xFF07090E)
                                     ),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                                 ) {
-                                    Icon(Icons.Rounded.Radar, contentDescription = null, modifier = Modifier.size(15.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Icon(Icons.Rounded.Radar, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Spacer(modifier = Modifier.width(3.dp))
                                     Text("Escanear", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
@@ -698,6 +706,28 @@ fun HyperTurboDashboard(
                                     }
                                 }
                             }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        OutlinedButton(
+                            onClick = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                    val mgr = context.getSystemService(AppWidgetManager::class.java)
+                                    val provider = ComponentName(context, HyperTurboWidgetProvider::class.java)
+                                    if (mgr != null && mgr.isRequestPinAppWidgetSupported) {
+                                        mgr.requestPinAppWidget(provider, null, null)
+                                    } else {
+                                        controller.showSubtleOverlayNotice("Añade HyperTurbo D7400 desde Widgets de tu pantalla")
+                                    }
+                                }
+                            },
+                            border = BorderStroke(1.dp, activeMode.secondaryColor.copy(alpha = 0.65f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.Widgets, contentDescription = null, tint = activeMode.secondaryColor, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Fijar Widget Gamer en Pantalla de Inicio", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -892,6 +922,66 @@ fun HyperTurboDashboard(
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text("Barra + Mini-HUD", fontSize = 12.sp, fontWeight = FontWeight.Black)
+                            }
+                        }
+                    }
+                }
+
+                // GRABACIÓN LIMPIA Y CALIDAD (v5)
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Color(0xD90E1320))
+                            .border(1.dp, Color(0xFF212B42), RoundedCornerShape(20.dp))
+                            .padding(14.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Videocam, contentDescription = null, tint = activeMode.secondaryColor)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("GRABACIÓN DE PARTIDA HD", color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp)
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Ocultar barra y HUD al grabar (video limpio)", color = Color(0xFFD0D9E8), fontSize = 12.sp)
+                            Switch(
+                                checked = cleanRecHide,
+                                onCheckedChange = { controller.setCleanRecordHideOverlays(it) },
+                                colors = SwitchDefaults.colors(checkedTrackColor = activeMode.secondaryColor)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                        ) {
+                            RecordingQuality.entries.forEach { q ->
+                                OutlinedButton(
+                                    onClick = { controller.setRecordingQuality(q) },
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (recQuality == q) activeMode.secondaryColor else Color(0xFF2A3652)
+                                    )
+                                ) {
+                                    Text(
+                                        text = q.label,
+                                        color = if (recQuality == q) activeMode.secondaryColor else Color.White,
+                                        fontSize = 11.sp
+                                    )
+                                }
                             }
                         }
                     }

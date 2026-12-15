@@ -1,6 +1,7 @@
 package com.mikebear.hyperturbo
 
 import android.app.ActivityManager
+import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -13,6 +14,7 @@ import android.net.TrafficStats
 import android.os.BatteryManager
 import android.os.Build
 import android.os.IBinder
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 import rikka.shizuku.Shizuku
 import java.text.SimpleDateFormat
@@ -86,6 +89,15 @@ class TurboController private constructor(context: Context) {
     private val _recordingSeconds = MutableStateFlow(0)
     val recordingSeconds: StateFlow<Int> = _recordingSeconds.asStateFlow()
 
+    private val _recordingQuality = MutableStateFlow(RecordingQuality.FHD_14M)
+    val recordingQuality: StateFlow<RecordingQuality> = _recordingQuality.asStateFlow()
+
+    private val _cleanRecordHideOverlays = MutableStateFlow(true)
+    val cleanRecordHideOverlays: StateFlow<Boolean> = _cleanRecordHideOverlays.asStateFlow()
+
+    private val _suspendOverlaysForCleanCapture = MutableStateFlow(false)
+    val suspendOverlaysForCleanCapture: StateFlow<Boolean> = _suspendOverlaysForCleanCapture.asStateFlow()
+
     private var lastRecordingPath: String = ""
 
     private val userServiceArgs = Shizuku.UserServiceArgs(
@@ -94,7 +106,7 @@ class TurboController private constructor(context: Context) {
         .daemon(false)
         .processNameSuffix("hyperturbo_d7400_service")
         .debuggable(false)
-        .version(4)
+        .version(5)
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -103,7 +115,7 @@ class TurboController private constructor(context: Context) {
             _telemetry.update {
                 it.copy(
                     shizukuConnected = true,
-                    lastShellLog = "Shizuku AIDL v4 activo • Dimensity 7400 bajo control"
+                    lastShellLog = "Shizuku AIDL v5 activo • Widget y Dimensity 7400 listos"
                 )
             }
             startTelemetryLoop()
@@ -122,7 +134,19 @@ class TurboController private constructor(context: Context) {
     }
 
     init {
+        loadCachedGamesFromPrefs()
         startTelemetryLoop()
+    }
+
+    fun setRecordingQuality(quality: RecordingQuality) {
+        _recordingQuality.value = quality
+        soundEngine.playPreset(SoundPreset.CYBER_CLICK, _soundEnabled.value)
+        showSubtleOverlayNotice("Calidad grabación: ${quality.label}")
+    }
+
+    fun setCleanRecordHideOverlays(enabled: Boolean) {
+        _cleanRecordHideOverlays.value = enabled
+        soundEngine.playPreset(SoundPreset.CYBER_CLICK, _soundEnabled.value)
     }
 
     fun setMiniHudEnabled(enabled: Boolean) {
@@ -198,6 +222,67 @@ class TurboController private constructor(context: Context) {
         }
     }
 
+    private fun persistCatalogForWidget(gamesList: List<GameEntry>) {
+        try {
+            val arr = JSONArray()
+            for (g in gamesList) {
+                val obj = JSONObject().apply {
+                    put("pkg", g.packageName)
+                    put("name", g.appName)
+                    put("mode", g.mode.name)
+                }
+                arr.put(obj)
+            }
+            prefs.edit()
+                .putString("cached_widget_catalog", arr.toString())
+                .putString("widget_active_mode", _activeMode.value.name)
+                .putString("widget_temp", String.format(Locale.US, "%.1f", _telemetry.value.tempCelsius))
+                .apply()
+            notifyWidgetUpdate()
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun loadCachedGamesFromPrefs() {
+        try {
+            val raw = prefs.getString("cached_widget_catalog", null) ?: return
+            val arr = JSONArray(raw)
+            val list = mutableListOf<GameEntry>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val pkg = obj.optString("pkg")
+                val name = obj.optString("name")
+                if (pkg.isNotBlank() && name.isNotBlank()) {
+                    list.add(loadGameProfile(pkg, name))
+                }
+            }
+            if (list.isNotEmpty()) {
+                _games.value = list
+                if (_selectedGame.value == null) {
+                    _selectedGame.value = list.first()
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    fun notifyWidgetUpdate() {
+        try {
+            val mgr = AppWidgetManager.getInstance(appContext)
+            val component = ComponentName(appContext, HyperTurboWidgetProvider::class.java)
+            val ids = mgr.getAppWidgetIds(component)
+            if (ids != null && ids.isNotEmpty()) {
+                mgr.notifyAppWidgetViewDataChanged(ids, R.id.widget_games_grid)
+                val intent = Intent(appContext, HyperTurboWidgetProvider::class.java).apply {
+                    action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+                }
+                appContext.sendBroadcast(intent)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     private fun isRealAndroidGame(appInfo: ApplicationInfo): Boolean {
         if (appInfo.packageName == appContext.packageName) return false
         val isCategoryGame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -243,6 +328,7 @@ class TurboController private constructor(context: Context) {
             val sortedGames = detectedGames.sortedBy { it.appName.lowercase() }
             _games.value = sortedGames
             _manualCandidates.value = otherUserApps.sortedBy { it.appName.lowercase() }
+            persistCatalogForWidget(sortedGames)
 
             if (_selectedGame.value == null || sortedGames.none { it.packageName == _selectedGame.value?.packageName }) {
                 val first = sortedGames.firstOrNull()
@@ -253,7 +339,7 @@ class TurboController private constructor(context: Context) {
             }
 
             _telemetry.update {
-                it.copy(lastShellLog = "Biblioteca verificada: ${sortedGames.size} juegos con perfil guardado")
+                it.copy(lastShellLog = "Biblioteca sincronizada: ${sortedGames.size} juegos en app y widget")
             }
         }
     }
@@ -284,14 +370,37 @@ class TurboController private constructor(context: Context) {
         scanInstalledGames()
     }
 
+    fun launchGameWithAutoOverlay(packageName: String, appName: String? = null) {
+        bindShizukuIfReady()
+        val resolvedName = appName ?: try {
+            val ai = appContext.packageManager.getApplicationInfo(packageName, 0)
+            appContext.packageManager.getApplicationLabel(ai).toString()
+        } catch (_: Exception) {
+            packageName
+        }
+        val entry = loadGameProfile(packageName, resolvedName)
+        _selectedGame.value = entry
+        applyPerformanceMode(entry.mode, targetPackage = entry.packageName)
+
+        val svcIntent = Intent(appContext, OverlayTurboService::class.java).apply {
+            putExtra(OverlayTurboService.EXTRA_AUTO_EXPAND, true)
+            putExtra(OverlayTurboService.EXTRA_LAUNCHED_GAME, resolvedName)
+        }
+        try {
+            ContextCompat.startForegroundService(appContext, svcIntent)
+        } catch (_: Exception) {
+        }
+
+        val launchIntent = appContext.packageManager.getLaunchIntentForPackage(packageName)
+        if (launchIntent != null) {
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            appContext.startActivity(launchIntent)
+        }
+    }
+
     fun launchSelectedGame() {
         val target = _selectedGame.value ?: return
-        applyPerformanceMode(target.mode, targetPackage = target.packageName)
-        val intent = appContext.packageManager.getLaunchIntentForPackage(target.packageName)
-        if (intent != null) {
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            appContext.startActivity(intent)
-        }
+        launchGameWithAutoOverlay(target.packageName, target.appName)
     }
 
     fun getAppIcon(packageName: String): Drawable? {
@@ -324,6 +433,7 @@ class TurboController private constructor(context: Context) {
         _selectedGame.value = updated
         saveGameProfile(updated)
         _games.update { list -> list.map { if (it.packageName == updated.packageName) updated else it } }
+        persistCatalogForWidget(_games.value)
     }
 
     fun setSoundPreset(preset: SoundPreset) {
@@ -352,6 +462,7 @@ class TurboController private constructor(context: Context) {
                 _games.update { list -> list.map { if (it.packageName == updated.packageName) updated else it } }
             }
         }
+        persistCatalogForWidget(_games.value)
 
         scope.launch {
             val svc = turboService
@@ -381,7 +492,7 @@ class TurboController private constructor(context: Context) {
 
             commands.forEach { cmd -> svc.executeShell(cmd) }
             _telemetry.update {
-                it.copy(lastShellLog = "${mode.badge} aplicado y guardado en perfil")
+                it.copy(lastShellLog = "${mode.badge} aplicado y sincronizado con widget")
             }
         }
     }
@@ -420,7 +531,13 @@ class TurboController private constructor(context: Context) {
                 lastRecordingPath = "$dir/REC_$stamp.mp4"
                 _isRecording.value = true
                 _recordingSeconds.value = 0
-                showSubtleOverlayNotice("● Grabando partida en HD...")
+
+                if (_cleanRecordHideOverlays.value) {
+                    _suspendOverlaysForCleanCapture.value = true
+                    delay(180L)
+                } else {
+                    showSubtleOverlayNotice("● Grabando partida (${_recordingQuality.value.label})")
+                }
 
                 recordJob?.cancel()
                 recordJob = scope.launch {
@@ -430,9 +547,11 @@ class TurboController private constructor(context: Context) {
                     }
                 }
 
-                svc.executeShell("mkdir -p $dir && nohup screenrecord --bit-rate 12000000 $lastRecordingPath >/dev/null 2>&1 &")
+                val bitrate = _recordingQuality.value.bitRate
+                svc.executeShell("mkdir -p $dir && nohup screenrecord --bit-rate $bitrate $lastRecordingPath >/dev/null 2>&1 &")
             } else {
                 _isRecording.value = false
+                _suspendOverlaysForCleanCapture.value = false
                 recordJob?.cancel()
                 svc.stopScreenRecord()
                 delay(450L)
