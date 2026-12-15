@@ -6,6 +6,7 @@ interface IShizukuTurboService {
     String readMemoryInfo();
     String readThermalInfo();
     String readPingLatency();
+    boolean isPackageRunning(String packageName);
     void stopScreenRecord();
     void destroy();
 }

@@ -14,6 +14,7 @@ import android.net.TrafficStats
 import android.os.BatteryManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +29,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import rikka.shizuku.Shizuku
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -106,7 +108,7 @@ class TurboController private constructor(context: Context) {
         .daemon(false)
         .processNameSuffix("hyperturbo_d7400_service")
         .debuggable(false)
-        .version(5)
+        .version(6)
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -115,7 +117,7 @@ class TurboController private constructor(context: Context) {
             _telemetry.update {
                 it.copy(
                     shizukuConnected = true,
-                    lastShellLog = "Shizuku AIDL v5 activo • Widget y Dimensity 7400 listos"
+                    lastShellLog = "Shizuku AIDL v6 activo • Telemetría y auto-cierre sincronizados"
                 )
             }
             startTelemetryLoop()
@@ -184,6 +186,25 @@ class TurboController private constructor(context: Context) {
         }
     }
 
+    fun isPackageCurrentlyAlive(packageName: String): Boolean {
+        if (packageName.isBlank()) return false
+        val svc = turboService
+        if (svc != null) {
+            try {
+                return svc.isPackageRunning(packageName)
+            } catch (_: Exception) {
+            }
+        }
+        return try {
+            val am = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            @Suppress("DEPRECATION")
+            val running = am.runningAppProcesses ?: return true
+            running.any { it.processName == packageName || it.pkgList?.contains(packageName) == true }
+        } catch (_: Exception) {
+            true
+        }
+    }
+
     private fun saveGameProfile(game: GameEntry) {
         try {
             val json = JSONObject().apply {
@@ -233,14 +254,42 @@ class TurboController private constructor(context: Context) {
                 }
                 arr.put(obj)
             }
-            val ramPct = ((_telemetry.value.ramUsedMb * 100L) / _telemetry.value.ramTotalMb.coerceAtLeast(1L)).toInt()
+            val snap = _telemetry.value
+            val ramPct = ((snap.ramUsedMb * 100L) / snap.ramTotalMb.coerceAtLeast(1L)).toInt()
+            val avgA78 = snap.coreFreqsMhz.take(4).average().toInt()
             prefs.edit()
                 .putString("cached_widget_catalog", arr.toString())
                 .putString("widget_active_mode", _activeMode.value.name)
-                .putString("widget_temp", String.format(Locale.US, "%.1f", _telemetry.value.tempCelsius))
+                .putString("widget_temp", String.format(Locale.US, "%.1f", snap.tempCelsius))
                 .putString("widget_ram_pct", "$ramPct%")
+                .putString("widget_cpu_mhz", "$avgA78")
                 .apply()
             notifyWidgetUpdate()
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun pushLiveTelemetryToWidget(snap: TelemetrySnapshot) {
+        try {
+            val mgr = AppWidgetManager.getInstance(appContext)
+            val component = ComponentName(appContext, HyperTurboWidgetProvider::class.java)
+            val ids = mgr.getAppWidgetIds(component)
+            if (ids == null || ids.isEmpty()) return
+
+            val ramPct = ((snap.ramUsedMb * 100L) / snap.ramTotalMb.coerceAtLeast(1L)).toInt()
+            val avgA78 = snap.coreFreqsMhz.take(4).average().toInt()
+            val tempStr = String.format(Locale.US, "%.1f", snap.tempCelsius)
+
+            prefs.edit()
+                .putString("widget_active_mode", _activeMode.value.name)
+                .putString("widget_temp", tempStr)
+                .putString("widget_ram_pct", "$ramPct%")
+                .putString("widget_cpu_mhz", "$avgA78")
+                .apply()
+
+            for (id in ids) {
+                HyperTurboWidgetProvider.updateWidgetTelemetryOnly(appContext, mgr, id, avgA78, tempStr, "$ramPct%")
+            }
         } catch (_: Exception) {
         }
     }
@@ -388,6 +437,7 @@ class TurboController private constructor(context: Context) {
         val svcIntent = Intent(appContext, OverlayTurboService::class.java).apply {
             putExtra(OverlayTurboService.EXTRA_AUTO_EXPAND, true)
             putExtra(OverlayTurboService.EXTRA_LAUNCHED_GAME, resolvedName)
+            putExtra(OverlayTurboService.EXTRA_TARGET_PACKAGE, packageName)
         }
         try {
             ContextCompat.startForegroundService(appContext, svcIntent)
@@ -567,6 +617,53 @@ class TurboController private constructor(context: Context) {
         }
     }
 
+    private fun readLocalCpuFreqsFallback(): List<Int>? {
+        return try {
+            val list = ArrayList<Int>(8)
+            for (i in 0 until 8) {
+                val f = File("/sys/devices/system/cpu/cpu$i/cpufreq/scaling_cur_freq")
+                val khz = if (f.exists() && f.canRead()) f.readText().trim().toIntOrNull() ?: 0 else 0
+                list.add(khz / 1000)
+            }
+            if (list.any { it > 0 }) list else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun readLocalRamFallback(): Pair<Long, Long> {
+        return try {
+            val am = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val mi = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(mi)
+            val totalMb = (mi.totalMem / (1024L * 1024L)).coerceAtLeast(1L)
+            val availMb = (mi.availMem / (1024L * 1024L)).coerceAtLeast(0L)
+            (totalMb - availMb).coerceAtLeast(0L) to totalMb
+        } catch (_: Exception) {
+            _telemetry.value.ramUsedMb to _telemetry.value.ramTotalMb
+        }
+    }
+
+    private fun readLocalTempFallback(): Float {
+        return try {
+            val candidates = listOf(
+                "/sys/class/thermal/thermal_zone0/temp",
+                "/sys/class/thermal/thermal_zone1/temp"
+            )
+            for (path in candidates) {
+                val f = File(path)
+                if (f.exists() && f.canRead()) {
+                    val raw = f.readText().trim().toFloatOrNull() ?: continue
+                    val celsius = if (raw > 1000f) raw / 1000f else raw
+                    if (celsius in 15f..110f) return String.format(Locale.US, "%.1f", celsius).toFloat()
+                }
+            }
+            _telemetry.value.tempCelsius
+        } catch (_: Exception) {
+            _telemetry.value.tempCelsius
+        }
+    }
+
     private fun readAvailableRamMbSystem(): Long {
         return try {
             val am = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
@@ -648,6 +745,8 @@ class TurboController private constructor(context: Context) {
                 val (batPct, charging) = readBatterySnapshot()
                 val svc = turboService
 
+                var updatedSnap: TelemetrySnapshot? = null
+
                 if (svc != null) {
                     try {
                         val freqs = svc.readCpuFrequencies()
@@ -671,32 +770,44 @@ class TurboController private constructor(context: Context) {
                         val dynamicFps = (_activeMode.value.estimatedFps * loadFactor).toInt()
                             .coerceIn(30, _activeMode.value.estimatedFps)
 
-                        _telemetry.update {
-                            it.copy(
-                                coreFreqsMhz = freqs,
-                                ramUsedMb = usedMb,
-                                ramTotalMb = totalMb.coerceAtLeast(1L),
-                                tempCelsius = temp,
-                                realFps = dynamicFps,
-                                netDownKbps = downKbps,
-                                netUpKbps = upKbps,
-                                pingMs = pingVal,
-                                batteryPct = batPct,
-                                isCharging = charging
-                            )
-                        }
-                    } catch (_: Exception) {
-                    }
-                } else {
-                    _telemetry.update {
-                        it.copy(
-                            realFps = _activeMode.value.estimatedFps,
+                        updatedSnap = _telemetry.value.copy(
+                            coreFreqsMhz = freqs,
+                            ramUsedMb = usedMb,
+                            ramTotalMb = totalMb.coerceAtLeast(1L),
+                            tempCelsius = temp,
+                            realFps = dynamicFps,
                             netDownKbps = downKbps,
                             netUpKbps = upKbps,
+                            pingMs = pingVal,
                             batteryPct = batPct,
                             isCharging = charging
                         )
+                    } catch (_: Exception) {
                     }
+                }
+
+                if (updatedSnap == null) {
+                    val localFreqs = readLocalCpuFreqsFallback() ?: _telemetry.value.coreFreqsMhz
+                    val (usedMb, totalMb) = readLocalRamFallback()
+                    val localTemp = readLocalTempFallback()
+                    updatedSnap = _telemetry.value.copy(
+                        coreFreqsMhz = localFreqs,
+                        ramUsedMb = usedMb,
+                        ramTotalMb = totalMb,
+                        tempCelsius = localTemp,
+                        realFps = _activeMode.value.estimatedFps,
+                        netDownKbps = downKbps,
+                        netUpKbps = upKbps,
+                        batteryPct = batPct,
+                        isCharging = charging
+                    )
+                }
+
+                _telemetry.value = updatedSnap
+
+                val pm = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                if (pm?.isInteractive != false) {
+                    pushLiveTelemetryToWidget(updatedSnap)
                 }
             }
         }

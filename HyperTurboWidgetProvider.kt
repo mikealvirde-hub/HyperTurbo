@@ -36,7 +36,6 @@ class WidgetLaunchActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Minimal 1x1 window so Android 15 grants foreground focus immediately without black flash
         window?.apply {
             setLayout(1, 1)
             setGravity(Gravity.TOP or Gravity.START)
@@ -85,6 +84,7 @@ class WidgetLaunchActivity : Activity() {
             val svcIntent = Intent(this, OverlayTurboService::class.java).apply {
                 putExtra(OverlayTurboService.EXTRA_AUTO_EXPAND, true)
                 putExtra(OverlayTurboService.EXTRA_LAUNCHED_GAME, appName)
+                putExtra(OverlayTurboService.EXTRA_TARGET_PACKAGE, pkg)
             }
             try {
                 ContextCompat.startForegroundService(this, svcIntent)
@@ -123,6 +123,22 @@ class HyperTurboWidgetProvider : AppWidgetProvider() {
             R.id.slot_game_3
         )
 
+        fun updateWidgetTelemetryOnly(
+            context: Context,
+            appWidgetManager: AppWidgetManager,
+            appWidgetId: Int,
+            cpuMhz: Int,
+            tempStr: String,
+            ramPctStr: String
+        ) {
+            val partial = RemoteViews(context.packageName, R.layout.widget_hyperturbo)
+            partial.setTextViewText(
+                R.id.widget_telemetry,
+                "A78: ${cpuMhz} MHz • Temp: ${tempStr}°C • RAM: $ramPctStr"
+            )
+            appWidgetManager.partiallyUpdateAppWidget(appWidgetId, partial)
+        }
+
         fun updateWidgetInstance(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int) {
             val prefs = context.getSharedPreferences("hyperturbo_games_prefs", Context.MODE_PRIVATE)
             val modeName = prefs.getString("widget_active_mode", PerformanceMode.TURBO_PRO.name)
@@ -138,7 +154,6 @@ class HyperTurboWidgetProvider : AppWidgetProvider() {
                 "A78: ${cpuMhzStr} MHz • Temp: ${tempStr}°C • RAM: $ramPctStr"
             )
 
-            // Highlight active mode pill in 3-mode selector (ECO | BAL | TURBO)
             views.setInt(
                 R.id.widget_btn_eco,
                 "setBackgroundResource",
@@ -312,7 +327,13 @@ class HyperTurboWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        TurboController.getInstance(context).bindShizukuIfReady()
+    }
+
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        TurboController.getInstance(context).bindShizukuIfReady()
         for (id in appWidgetIds) {
             updateWidgetInstance(context, appWidgetManager, id)
         }
@@ -321,6 +342,7 @@ class HyperTurboWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         val controller = TurboController.getInstance(context)
+        controller.bindShizukuIfReady()
         when (intent.action) {
             ACTION_WIDGET_MODE_ECO -> controller.applyPerformanceMode(PerformanceMode.ECO)
             ACTION_WIDGET_MODE_BAL -> controller.applyPerformanceMode(PerformanceMode.BALANCED)

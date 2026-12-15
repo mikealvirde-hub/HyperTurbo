@@ -72,12 +72,19 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 class OverlayTurboService : Service() {
 
     companion object {
         const val EXTRA_AUTO_EXPAND = "extra_auto_expand"
         const val EXTRA_LAUNCHED_GAME = "extra_launched_game"
+        const val EXTRA_TARGET_PACKAGE = "extra_target_package"
     }
 
     private var windowManager: WindowManager? = null
@@ -85,6 +92,8 @@ class OverlayTurboService : Service() {
     private var miniHudView: ComposeView? = null
     private lateinit var controller: TurboController
     private val autoExpandTrigger = mutableStateOf(true)
+    private val serviceScope = CoroutineScope(Dispatchers.IO)
+    private var gameWatchdogJob: Job? = null
 
     private val lifecycleOwner = object : LifecycleOwner, ViewModelStoreOwner, SavedStateRegistryOwner {
         private val registry = LifecycleRegistry(this)
@@ -123,7 +132,36 @@ class OverlayTurboService : Service() {
                 controller.showSubtleOverlayNotice("▶ $gameName • Barra HyperTurbo activa")
             }
         }
+        val targetPkg = intent?.getStringExtra(EXTRA_TARGET_PACKAGE)
+        if (!targetPkg.isNullOrBlank()) {
+            startGameCloseWatchdog(targetPkg)
+        }
         return START_STICKY
+    }
+
+    private fun startGameCloseWatchdog(targetPackage: String) {
+        gameWatchdogJob?.cancel()
+        gameWatchdogJob = serviceScope.launch {
+            // Give the game 4 seconds to cold-boot before monitoring exit
+            delay(4000L)
+            var seenRunning = false
+            var missingStreak = 0
+
+            while (isActive) {
+                val alive = controller.isPackageCurrentlyAlive(targetPackage)
+                if (alive) {
+                    seenRunning = true
+                    missingStreak = 0
+                } else if (seenRunning) {
+                    missingStreak++
+                    if (missingStreak >= 2) {
+                        stopSelf()
+                        break
+                    }
+                }
+                delay(1800L)
+            }
+        }
     }
 
     private fun startForegroundNotification() {
@@ -600,6 +638,7 @@ class OverlayTurboService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        gameWatchdogJob?.cancel()
         sidePanelView?.let {
             try {
                 windowManager?.removeView(it)

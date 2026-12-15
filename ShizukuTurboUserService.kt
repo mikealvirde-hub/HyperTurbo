@@ -103,6 +103,15 @@ class ShizukuTurboUserService() : IShizukuTurboService.Stub() {
         }
     }
 
+    override fun isPackageRunning(packageName: String): Boolean {
+        return try {
+            val pidOut = executeShell("pidof $packageName")
+            pidOut.trim().any { it.isDigit() }
+        } catch (_: Exception) {
+            true
+        }
+    }
+
     override fun stopScreenRecord() {
         executeShell("pkill -SIGINT screenrecord || killall -2 screenrecord")
     }
