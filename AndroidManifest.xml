@@ -58,7 +58,9 @@
             android:label="HyperTurbo D7400 Catálogo Gamer">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.mikebear.hyperturbo.ACTION_WIDGET_MODE" />
+                <action android:name="com.mikebear.hyperturbo.ACTION_WIDGET_MODE_ECO" />
+                <action android:name="com.mikebear.hyperturbo.ACTION_WIDGET_MODE_BAL" />
+                <action android:name="com.mikebear.hyperturbo.ACTION_WIDGET_MODE_TURBO" />
                 <action android:name="com.mikebear.hyperturbo.ACTION_WIDGET_REFRESH" />
             </intent-filter>
             <meta-data

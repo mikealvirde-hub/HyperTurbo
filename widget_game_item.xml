@@ -4,19 +4,19 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:gravity="center_horizontal"
+    android:gravity="center"
     android:background="@drawable/bg_widget_card"
-    android:padding="6dp">
+    android:padding="7dp">
 
     <TextView
         android:id="@+id/widget_item_badge"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_widget_badge_pill"
-        android:paddingStart="6dp"
-        android:paddingEnd="6dp"
-        android:paddingTop="1dp"
-        android:paddingBottom="1dp"
+        android:paddingStart="7dp"
+        android:paddingEnd="7dp"
+        android:paddingTop="1.5dp"
+        android:paddingBottom="1.5dp"
         android:text="TURBO"
         android:textColor="#FFAB00"
         android:textSize="8sp"
@@ -24,11 +24,10 @@
 
     <ImageView
         android:id="@+id/widget_item_icon"
-        android:layout_width="44dp"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:layout_marginTop="4dp"
-        android:layout_marginBottom="4dp"
+        android:layout_width="50dp"
+        android:layout_height="50dp"
+        android:layout_marginTop="5dp"
+        android:layout_marginBottom="5dp"
         android:scaleType="fitCenter"
         android:contentDescription="Juego" />
 
@@ -41,20 +40,20 @@
         android:ellipsize="end"
         android:text="Juego"
         android:textColor="#FFFFFF"
-        android:textSize="10sp"
+        android:textSize="10.5sp"
         android:textStyle="bold" />
 
     <TextView
         android:id="@+id/widget_item_play"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
+        android:layout_marginTop="5dp"
         android:gravity="center"
         android:background="@drawable/bg_widget_chip_accent"
-        android:paddingTop="3dp"
-        android:paddingBottom="3dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp"
         android:text="▶ JUGAR"
         android:textColor="#07090E"
-        android:textSize="8sp"
+        android:textSize="9sp"
         android:textStyle="bold" />
 </LinearLayout>

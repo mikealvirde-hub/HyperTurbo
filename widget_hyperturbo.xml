@@ -5,8 +5,9 @@
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:background="@drawable/bg_widget_gamer"
-    android:padding="10dp">
+    android:padding="12dp">
 
+    <!-- CABECERA FIEL AL PROTOTIPO -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -15,8 +16,8 @@
 
         <ImageView
             android:id="@+id/widget_logo"
-            android:layout_width="26dp"
-            android:layout_height="26dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
             android:src="@mipmap/ic_launcher"
             android:contentDescription="@string/app_name" />
 
@@ -47,9 +48,14 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
-                    android:text="• Mike 🐻"
+                    android:background="@drawable/bg_widget_badge_pill"
+                    android:paddingStart="6dp"
+                    android:paddingEnd="6dp"
+                    android:paddingTop="1dp"
+                    android:paddingBottom="1dp"
+                    android:text="Mike 🐻"
                     android:textColor="#FFAB00"
-                    android:textSize="10sp"
+                    android:textSize="9sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -57,48 +63,108 @@
                 android:id="@+id/widget_telemetry"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="A78 2.4GHz • 38.0°C • RAM 45%"
-                android:textColor="#00E5FF"
-                android:textSize="10sp"
+                android:layout_marginTop="2dp"
+                android:text="A78: 2450 MHz • Temp: 38.0°C • RAM: 53%"
+                android:textColor="#9AA8C2"
+                android:textSize="9.5sp" />
+        </LinearLayout>
+
+        <!-- SELECTOR DE 3 MODOS DEL PROTOTIPO (ECO | BAL | TURBO) -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:background="@drawable/bg_widget_mode_group"
+            android:padding="3dp"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/widget_btn_eco"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingStart="7dp"
+                android:paddingEnd="7dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
+                android:text="ECO"
+                android:textColor="#9AA8C2"
+                android:textSize="9.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_btn_bal"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingStart="7dp"
+                android:paddingEnd="7dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
+                android:text="BAL"
+                android:textColor="#9AA8C2"
+                android:textSize="9.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_btn_turbo"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingStart="7dp"
+                android:paddingEnd="7dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
+                android:text="TURBO"
+                android:textColor="#FFFFFF"
+                android:textSize="9.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
         <TextView
-            android:id="@+id/widget_mode_btn"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_widget_chip_accent"
-            android:paddingStart="9dp"
-            android:paddingEnd="9dp"
-            android:paddingTop="4dp"
-            android:paddingBottom="4dp"
-            android:text="TURBO 120Hz"
-            android:textColor="#07090E"
-            android:textSize="10sp"
-            android:textStyle="bold" />
-
-        <TextView
             android:id="@+id/widget_refresh_btn"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="5dp"
+            android:layout_width="26dp"
+            android:layout_height="26dp"
+            android:layout_marginStart="6dp"
+            android:gravity="center"
             android:background="@drawable/bg_widget_chip_dark"
-            android:paddingStart="7dp"
-            android:paddingEnd="7dp"
-            android:paddingTop="4dp"
-            android:paddingBottom="4dp"
             android:text="↻"
             android:textColor="#00E5FF"
-            android:textSize="11sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
 
+    <!-- SUB-BARRA DE ESTADO DEL PROTOTIPO -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="6dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="ACCESO DIRECTO GAMER • AUTO-ABRE BARRA FLOTANTE"
+            android:textColor="#7D8CA8"
+            android:textSize="8.5sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_count_tag"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="WIDGET • 4 JUEGOS"
+            android:textColor="#00E5FF"
+            android:textSize="8.5sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- TARJETAS PROPORCIONADAS DE VIDEOJUEGOS -->
     <LinearLayout
         android:id="@+id/widget_cards_row"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:layout_marginTop="8dp"
         android:orientation="horizontal"
         android:baselineAligned="false">
 
@@ -115,7 +181,7 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:layout_marginStart="6dp" />
+            android:layout_marginStart="8dp" />
 
         <include
             android:id="@+id/slot_game_2"
@@ -123,7 +189,7 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:layout_marginStart="6dp" />
+            android:layout_marginStart="8dp" />
 
         <include
             android:id="@+id/slot_game_3"
@@ -131,7 +197,7 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:layout_marginStart="6dp" />
+            android:layout_marginStart="8dp" />
     </LinearLayout>
 
     <TextView
